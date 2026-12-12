@@ -10,7 +10,15 @@ class Settings(BaseSettings):
     youtube_client_secrets_file: str = "./secrets/youtube_client.json"
     youtube_token_file: str = "./secrets/youtube_token.json"
     media_root: str = "./media"
-    # When true, uploads are skipped and a fake id is returned (UI/flow testing only).
+
+    # selfhost: user supplies their own YouTube keys, no plan limits.
+    # hosted:   our keys (YOUTUBE_API_KEY + OAuth), subscription quotas enforced.
+    clipd_mode: str = "selfhost"
+    youtube_api_key: str = ""
+    api_key_file: str = "./secrets/youtube_api_key.txt"
+    # Run Celery tasks inline (no Redis needed). For local dev / demos.
+    clipd_eager: bool = False
+    # Skip the real YouTube upload and return a fake id (UI/flow testing only).
     clipd_dry_run: bool = False
 
 

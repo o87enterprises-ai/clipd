@@ -20,7 +20,30 @@ def _render(chunk: list[dict]) -> str:
     return " ".join(parts)
 
 
-def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 5) -> list[dict]:
+def heat_between(heatmap: list[dict], start: float, end: float) -> float:
+    """Mean 'most replayed' intensity (0-1) over [start, end]."""
+    vals = [h["value"] for h in heatmap if h["end_time"] > start and h["start_time"] < end]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def heat_peaks(heatmap: list[dict], n: int = 2, window: float = 30.0) -> list[tuple[float, float, float]]:
+    """Top non-overlapping 'most replayed' windows -> (start, end, heat)."""
+    peaks, taken = [], []
+    for h in sorted(heatmap, key=lambda x: x["value"], reverse=True):
+        mid = (h["start_time"] + h["end_time"]) / 2
+        s, e = max(0.0, mid - window / 2), mid + window / 2
+        if any(s < te and e > ts for ts, te in taken):
+            continue
+        taken.append((s, e))
+        peaks.append((s, e, h["value"]))
+        if len(peaks) >= n:
+            break
+    return peaks
+
+
+def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 6,
+                    heatmap: list[dict] | None = None) -> list[dict]:
+    """LLM clippability score blended with YouTube's 'most replayed' curve when we have it."""
     words = transcript.get("words", [])
     if not words:
         return []
@@ -42,19 +65,28 @@ def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 5) 
             resp = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[{"role": "user", "content": CLIP_PROMPT + _render(chunk)}],
-                temperature=0.2,
-                response_format={"type": "json_object"},
+                temperature=0.2, response_format={"type": "json_object"},
             )
             data = json.loads(resp.choices[0].message.content)
             start = max(lo, min(float(data["start"]), hi - 5))
-            end = min(hi, max(float(data["end"]), start + 5))
-            end = min(end, start + 60)
-            candidates.append({
-                "start_sec": start, "end_sec": end,
-                "score": float(data.get("score", 0)), "reason": data.get("reason", ""),
-            })
+            end = min(hi, max(float(data["end"]), start + 5), start + 60)
+            llm = float(data.get("score", 0))
+            reason = data.get("reason", "")
+            if heatmap:
+                heat = heat_between(heatmap, start, end)
+                score = round(0.6 * llm + 0.4 * heat * 10, 2)
+                reason += f" (replay intensity {heat:.0%})"
+            else:
+                score = llm
+            candidates.append({"start_sec": start, "end_sec": end, "score": score, "reason": reason})
         except Exception:
             continue
+
+    if heatmap:  # also surface the most-replayed windows the LLM pass didn't pick
+        for s, e, heat in heat_peaks(heatmap):
+            if not any(s < c["end_sec"] and e > c["start_sec"] for c in candidates):
+                candidates.append({"start_sec": s, "end_sec": e, "score": round(heat * 10, 2),
+                                   "reason": f"Most replayed section ({heat:.0%} replay intensity)"})
 
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates[:max_clips]

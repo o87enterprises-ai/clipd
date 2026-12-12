@@ -11,3 +11,4 @@ openai
 yt-dlp
 python-multipart
 pydantic-settings
+Pillow

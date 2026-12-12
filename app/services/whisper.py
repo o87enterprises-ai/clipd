@@ -1,17 +1,37 @@
+import glob
+import os
+import subprocess
+
 from openai import OpenAI
 
 from app.config import settings
 
+SEG_SEC = 1200  # 20-min mp3 segments stay well under the API's 25 MB file limit
 
-def transcribe(audio_path: str) -> dict:
-    """Whisper verbose_json with word timestamps. Note: API file limit is 25 MB;
-    a 16 kHz mono WAV is ~1.9 MB/min, so long videos must be chunked or use mp3/flac."""
-    client = OpenAI(api_key=settings.openai_api_key)
-    with open(audio_path, "rb") as f:
-        resp = client.audio.transcriptions.create(
-            model="whisper-1",
-            file=f,
-            response_format="verbose_json",
+
+def _transcribe_file(client, path: str) -> dict:
+    with open(path, "rb") as f:
+        return client.audio.transcriptions.create(
+            model="whisper-1", file=f, response_format="verbose_json",
             timestamp_granularities=["word"],
-        )
-    return resp.model_dump()
+        ).model_dump()
+
+
+def transcribe(video_path: str, work_dir: str) -> dict:
+    """Extract mono 16 kHz mp3 in 20-min segments, transcribe each, merge with offsets."""
+    client = OpenAI(api_key=settings.openai_api_key)
+    pattern = os.path.join(work_dir, "seg%03d.mp3")
+    for old in glob.glob(os.path.join(work_dir, "seg*.mp3")):
+        os.remove(old)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", video_path, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k",
+         "-f", "segment", "-segment_time", str(SEG_SEC), pattern],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    words, text = [], []
+    for i, seg in enumerate(sorted(glob.glob(os.path.join(work_dir, "seg*.mp3")))):
+        part = _transcribe_file(client, seg)
+        off = i * SEG_SEC
+        for w in part.get("words") or []:
+            words.append({"word": w["word"], "start": w["start"] + off, "end": w["end"] + off})
+        text.append(part.get("text", ""))
+    return {"text": " ".join(text), "words": words}
