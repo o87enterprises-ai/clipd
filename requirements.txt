@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+celery
+redis
+sqlalchemy
+psycopg2-binary
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+openai
+yt-dlp
+python-multipart
+pydantic-settings
