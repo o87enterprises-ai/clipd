@@ -4,35 +4,131 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Clip
+from app.services import plans
+from app.services.brand import ensure_brand
+from app.services.credits import build_credits
+from app.services.music import fetch_audio
 from app.services.video import generate_short
 
 router = APIRouter(prefix="/clips", tags=["clips"])
+
+
+def _get(db, clip_id: str) -> Clip:
+    clip = db.get(Clip, UUID(clip_id))
+    if not clip:
+        raise HTTPException(404, "Clip not found")
+    return clip
+
+
+class SegmentApproval(BaseModel):
+    start_sec: float | None = None
+    end_sec: float | None = None
+
+
+@router.post("/{clip_id}/approve-segment")
+def approve_segment(clip_id: str, body: SegmentApproval | None = None):
+    """User OKs a proposed segment (optionally trimmed). Generating comes next."""
+    db = SessionLocal()
+    try:
+        clip = _get(db, clip_id)
+        if clip.status not in ("detected", "approved"):
+            raise HTTPException(409, f"Clip is {clip.status}")
+        if body and body.start_sec is not None and body.end_sec is not None:
+            if not 3 <= body.end_sec - body.start_sec <= 180:
+                raise HTTPException(422, "Segment must be 3-180 seconds")
+            clip.start_sec, clip.end_sec = body.start_sec, body.end_sec
+        clip.status = "approved"
+        db.commit()
+        return clip.to_dict()
+    finally:
+        db.close()
+
+
+class MusicChoice(BaseModel):
+    video_id: str
+    title: str
+    channel: str
+    license: str = "youtube"
+    start: float = Field(0, ge=0)
+    end: float | None = None
+    orig_volume: float = Field(1.0, ge=0, le=2)
+    music_volume: float = Field(0.25, ge=0, le=2)
+    duck: bool = True
+
+
+@router.put("/{clip_id}/music")
+def set_music(clip_id: str, m: MusicChoice):
+    if m.end is not None and m.end <= m.start:
+        raise HTTPException(422, "Music end must be after start")
+    db = SessionLocal()
+    try:
+        clip = _get(db, clip_id)
+        clip.music_video_id, clip.music_title, clip.music_channel = m.video_id, m.title, m.channel
+        clip.music_license, clip.music_start, clip.music_end = m.license, m.start, m.end
+        clip.orig_volume, clip.music_volume, clip.duck = m.orig_volume, m.music_volume, m.duck
+        db.commit()
+        return clip.to_dict()
+    finally:
+        db.close()
+
+
+@router.delete("/{clip_id}/music")
+def clear_music(clip_id: str):
+    db = SessionLocal()
+    try:
+        clip = _get(db, clip_id)
+        clip.music_video_id = clip.music_title = clip.music_channel = clip.music_license = None
+        clip.music_end, clip.music_start = None, 0.0
+        db.commit()
+        return clip.to_dict()
+    finally:
+        db.close()
 
 
 @router.post("/{clip_id}/generate")
 def generate_clip(clip_id: str):
     db = SessionLocal()
     try:
-        clip = db.get(Clip, UUID(clip_id))
-        if not clip:
-            raise HTTPException(404, "Clip not found")
-        yid = clip.source.youtube_id
+        clip = _get(db, clip_id)
+        if clip.status not in ("approved", "generated"):
+            raise HTTPException(409, "Approve the segment first")
+        ok, info = plans.can_generate(db, clip_id)
+        if not ok:
+            raise HTTPException(402, {"code": "quota", "message":
+                f"{info['label']} plan limit reached ({info['limit']} per {info['per']}).",
+                "resets": info["resets"]})
+
+        src = clip.source
+        yid = src.youtube_id
         media_dir = os.path.join(settings.media_root, yid)
         with open(os.path.join(media_dir, "transcript.json"), encoding="utf-8") as f:
             transcript = json.load(f)
+        brand = ensure_brand(db, src.channel_id) if src.channel_id else None
+
+        music = None
+        if clip.music_video_id:
+            try:
+                music = dict(music_path=fetch_audio(clip.music_video_id), music_start=clip.music_start or 0.0,
+                             music_end=clip.music_end, orig_volume=clip.orig_volume,
+                             music_volume=clip.music_volume, duck=bool(clip.duck))
+            except Exception as e:
+                raise HTTPException(502, f"Could not fetch music track: {e}")
+
         out = os.path.join(media_dir, f"{clip.id}.mp4")
         try:
-            generate_short(os.path.join(media_dir, f"{yid}.mp4"), out,
-                           clip.start_sec, clip.end_sec, transcript)
+            generate_short(os.path.join(media_dir, f"{yid}.mp4"), out, clip.start_sec, clip.end_sec,
+                           transcript, brand=brand, music=music, credit=f"Source: {src.channel}")
         except RuntimeError as e:
             raise HTTPException(500, str(e))
         clip.file_path, clip.status = out, "generated"
         db.commit()
-        return {"clip_id": clip_id, "file": out}
+        plans.record_usage(db, clip_id)
+        return {"clip_id": clip_id, "file": out, "credits": build_credits(clip)}
     finally:
         db.close()
 
@@ -41,9 +137,7 @@ def generate_clip(clip_id: str):
 def reject_clip(clip_id: str):
     db = SessionLocal()
     try:
-        clip = db.get(Clip, UUID(clip_id))
-        if not clip:
-            raise HTTPException(404, "Clip not found")
+        clip = _get(db, clip_id)
         clip.status = "rejected"
         db.commit()
         return {"clip_id": clip_id, "status": "rejected"}
@@ -65,12 +159,14 @@ def clip_video(clip_id: str):
 
 
 @router.get("/")
-def list_clips(status: str | None = None):
+def list_clips(status: str | None = None, source_id: str | None = None):
     db = SessionLocal()
     try:
         q = db.query(Clip)
         if status:
             q = q.filter(Clip.status == status)
+        if source_id:
+            q = q.filter(Clip.source_id == UUID(source_id))
         return [c.to_dict() for c in q.order_by(Clip.score.desc()).all()]
     finally:
         db.close()

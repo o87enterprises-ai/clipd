@@ -1,152 +1,50 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { API, Clip, approveClip, generateClip, listClips, rejectClip } from "../lib/api";
+import { Discover } from "../components/Discover";
+import { Review } from "../components/Review";
+import { Segments } from "../components/Segments";
+import { Settings } from "../components/Settings";
+import { Sources } from "../components/Sources";
+import { Config, api } from "../lib/api";
 
-const TABS = ["detected", "generated", "uploaded", "rejected"] as const;
+const TABS = [
+  ["discover", "1 · Discover"], ["sources", "2 · My videos"], ["segments", "3 · Segments"],
+  ["review", "4 · Review & post"], ["published", "Published"], ["settings", "Settings"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 export default function Page() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("generated");
-  const [clips, setClips] = useState<Clip[]>([]);
-  const [error, setError] = useState("");
+  const [tab, setTab] = useState<Tab>("discover");
+  const [config, setConfig] = useState<Config | null>(null);
+  const [offline, setOffline] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      setClips(await listClips(tab));
-      setError("");
-    } catch (e) {
-      setError(`Cannot load clips: ${(e as Error).message}`);
-    }
-  }, [tab]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const loadConfig = useCallback(async () => {
+    try { setConfig(await api<Config>("/config")); setOffline(false); } catch { setOffline(true); }
+  }, []);
+  useEffect(() => { loadConfig(); }, [loadConfig]);
 
   return (
     <main>
-      <h1>Clip&apos;d review</h1>
+      <div className="row" style={{ alignItems: "center" }}>
+        <h1 style={{ flex: 1 }}>Clip&apos;d</h1>
+        {config?.mode === "hosted" && <span className="badge ok">{config.usage.label}: {config.usage.remaining} left</span>}
+        {config?.dry_run && <span className="badge bad">dry run: nothing is uploaded</span>}
+      </div>
       <div className="tabs">
-        {TABS.map((t) => (
-          <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
+        {TABS.map(([id, label]) => <button key={id} className={id === tab ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
       </div>
-      {error && <p className="err">{error}</p>}
-      {!error && clips.length === 0 && <p className="meta">No {tab} clips.</p>}
-      {clips.map((c) => (
-        <ClipCard key={c.id} clip={c} onChange={refresh} />
-      ))}
+      {offline && <p className="err">Can&apos;t reach the API. Is it running?</p>}
+      {config?.needs_key && tab !== "settings" && (
+        <div className="panel warn">Self-hosted mode: add your own YouTube Data API key to search.{" "}
+          <button className="primary" onClick={() => setTab("settings")}>Add key</button></div>
+      )}
+      {tab === "discover" && <Discover onSelected={() => setTab("sources")} onNeedKey={() => loadConfig()} />}
+      {tab === "sources" && <Sources onAnalyzed={() => setTab("segments")} />}
+      {tab === "segments" && <Segments onGenerated={() => { loadConfig(); setTab("review"); }} />}
+      {tab === "review" && <Review status="generated" />}
+      {tab === "published" && <Review status="uploaded" />}
+      {tab === "settings" && <Settings config={config} reloadConfig={loadConfig} />}
     </main>
-  );
-}
-
-function ClipCard({ clip, onChange }: { clip: Clip; onChange: () => void }) {
-  const [title, setTitle] = useState(clip.source_title ? `${clip.source_title}`.slice(0, 100) : "");
-  const [description, setDescription] = useState(clip.reason ?? "");
-  const [tags, setTags] = useState("");
-  const [privacy, setPrivacy] = useState("private");
-  const [publishAt, setPublishAt] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
-
-  const run = async (fn: () => Promise<unknown>, okText?: string) => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      await fn();
-      if (okText) setMsg({ text: okText, ok: true });
-      onChange();
-    } catch (e) {
-      setMsg({ text: (e as Error).message, ok: false });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const approve = () => {
-    if (privacy === "public" && !publishAt && !confirm("Publish PUBLICLY right now? This is hard to undo.")) return;
-    run(async () => {
-      const r = await approveClip({
-        clip_id: clip.id,
-        title,
-        description,
-        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-        privacy,
-        publish_at: publishAt ? new Date(publishAt).toISOString() : null,
-      });
-      setMsg({ text: `Uploaded: ${r.url}`, ok: true });
-    });
-  };
-
-  const src = clip.source_url ? `${clip.source_url}&t=${Math.floor(clip.start_sec)}s` : null;
-
-  return (
-    <div className="card">
-      <div className="preview">
-        {clip.status === "generated" || clip.status === "uploaded" ? (
-          <video src={`${API}/clips/${clip.id}/video`} controls preload="metadata" />
-        ) : (
-          "Not generated yet"
-        )}
-      </div>
-      <div>
-        <div className="meta">
-          Score {clip.score} · {clip.start_sec.toFixed(0)}s–{clip.end_sec.toFixed(0)}s ·{" "}
-          {src ? <a href={src} target="_blank" rel="noreferrer">source</a> : "source"} · {clip.channel}
-          <br />
-          {clip.reason}
-        </div>
-
-        {clip.status === "detected" && (
-          <div className="actions">
-            <button className="primary" disabled={busy} onClick={() => run(() => generateClip(clip.id))}>
-              {busy ? "Generating…" : "Generate Short"}
-            </button>
-            <button className="danger" disabled={busy} onClick={() => run(() => rejectClip(clip.id))}>Reject</button>
-          </div>
-        )}
-
-        {clip.status === "generated" && (
-          <>
-            <label>Title ({title.length}/100)</label>
-            <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
-            <label>Description (source link and #Shorts are appended automatically)</label>
-            <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-            <label>Tags (comma separated)</label>
-            <input value={tags} onChange={(e) => setTags(e.target.value)} />
-            <div className="row">
-              <div>
-                <label>Visibility</label>
-                <select value={privacy} onChange={(e) => setPrivacy(e.target.value)}>
-                  <option value="private">private</option>
-                  <option value="unlisted">unlisted</option>
-                  <option value="public">public</option>
-                </select>
-              </div>
-              <div>
-                <label>Schedule (optional, uploads private until then)</label>
-                <input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
-              </div>
-            </div>
-            <div className="actions">
-              <button className="primary" disabled={busy || !title.trim()} onClick={approve}>
-                {busy ? "Working…" : "Approve & upload"}
-              </button>
-              <button disabled={busy} onClick={() => run(() => generateClip(clip.id))}>Regenerate</button>
-              <button className="danger" disabled={busy} onClick={() => run(() => rejectClip(clip.id))}>Reject</button>
-            </div>
-          </>
-        )}
-
-        {clip.status === "uploaded" && clip.youtube_short_id && (
-          <a href={`https://youtube.com/shorts/${clip.youtube_short_id}`} target="_blank" rel="noreferrer">
-            youtube.com/shorts/{clip.youtube_short_id}
-          </a>
-        )}
-        {msg && <p className={msg.ok ? "ok" : "err"}>{msg.text}</p>}
-      </div>
-    </div>
   );
 }
