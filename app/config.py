@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     youtube_client_secrets_file: str = "./secrets/youtube_client.json"
     youtube_token_file: str = "./secrets/youtube_token.json"
     media_root: str = "./media"
+    # When true, uploads are skipped and a fake id is returned (UI/flow testing only).
+    clipd_dry_run: bool = False
 
 
 settings = Settings()

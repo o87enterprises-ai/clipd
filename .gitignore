@@ -3,3 +3,5 @@
 secrets/
 media/
 __pycache__/
+demo.db
+.claude/

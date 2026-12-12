@@ -14,9 +14,11 @@ def generate_short(input_path: str, output_path: str, start_sec: float, end_sec:
     vf = ["crop=ih*9/16:ih", "scale=1080:1920"]
     if punch_in:
         # gentle continuous zoom: scale up over time, re-crop to 1080x1920
-        vf = ["crop=ih*9/16:ih", "scale=1296:2304",
-              "crop=w='1296-t*8':h='2304-t*14.2':x='(in_w-out_w)/2':y='(in_h-out_h)/2'",
-              "scale=1080:1920"]
+        # 4% zoom over the first 5s: time-varying scale, then fixed-size center crop
+        z = "(1+0.04*min(t,5)/5)"
+        vf = ["crop=ih*9/16:ih", "scale=1080:1920",
+              f"scale=w='trunc(1080*{z}/2)*2':h='trunc(1920*{z}/2)*2':eval=frame",
+              "crop=1080:1920"]
     # run with cwd=out_dir so the ass filename needs no Windows path escaping
     vf.append(f"ass={ass_name}")
 
@@ -25,5 +27,8 @@ def generate_short(input_path: str, output_path: str, start_sec: float, end_sec:
            "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
            os.path.abspath(output_path)]
-    subprocess.run(cmd, check=True, cwd=out_dir, stdout=subprocess.DEVNULL)
+    proc = subprocess.run(cmd, cwd=out_dir, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, text=True, errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed: {proc.stderr[-400:]}")
     return output_path

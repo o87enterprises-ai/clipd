@@ -1,5 +1,6 @@
 from googleapiclient.http import MediaFileUpload
 
+from app.config import settings
 from app.services.youtube import get_youtube_client
 
 
@@ -8,6 +9,8 @@ def upload_short(file_path: str, title: str, description: str, tags: list[str],
                  category_id: str = "24") -> str:
     """Upload a vertical <=3 min video; YouTube auto-classifies it as a Short.
     videos.insert default quota: 100/day (1600 units each)."""
+    if settings.clipd_dry_run:
+        return "DRYRUN0000"
     yt = get_youtube_client()
     body = {
         "snippet": {"title": title[:100], "description": description[:5000],

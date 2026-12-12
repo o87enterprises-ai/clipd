@@ -1,4 +1,5 @@
 import os
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -25,7 +26,7 @@ def approve_and_upload(req: ApproveRequest):
         raise HTTPException(422, "invalid privacy")
     db = SessionLocal()
     try:
-        clip = db.get(Clip, req.clip_id)
+        clip = db.get(Clip, UUID(req.clip_id))
         if not clip:
             raise HTTPException(404, "Clip not found")
         if clip.status != "generated":

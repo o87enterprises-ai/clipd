@@ -1,5 +1,6 @@
 import json
 import os
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/clips", tags=["clips"])
 def generate_clip(clip_id: str):
     db = SessionLocal()
     try:
-        clip = db.get(Clip, clip_id)
+        clip = db.get(Clip, UUID(clip_id))
         if not clip:
             raise HTTPException(404, "Clip not found")
         yid = clip.source.youtube_id
@@ -24,8 +25,11 @@ def generate_clip(clip_id: str):
         with open(os.path.join(media_dir, "transcript.json"), encoding="utf-8") as f:
             transcript = json.load(f)
         out = os.path.join(media_dir, f"{clip.id}.mp4")
-        generate_short(os.path.join(media_dir, f"{yid}.mp4"), out,
-                       clip.start_sec, clip.end_sec, transcript)
+        try:
+            generate_short(os.path.join(media_dir, f"{yid}.mp4"), out,
+                           clip.start_sec, clip.end_sec, transcript)
+        except RuntimeError as e:
+            raise HTTPException(500, str(e))
         clip.file_path, clip.status = out, "generated"
         db.commit()
         return {"clip_id": clip_id, "file": out}
@@ -37,7 +41,7 @@ def generate_clip(clip_id: str):
 def reject_clip(clip_id: str):
     db = SessionLocal()
     try:
-        clip = db.get(Clip, clip_id)
+        clip = db.get(Clip, UUID(clip_id))
         if not clip:
             raise HTTPException(404, "Clip not found")
         clip.status = "rejected"
@@ -51,7 +55,7 @@ def reject_clip(clip_id: str):
 def clip_video(clip_id: str):
     db = SessionLocal()
     try:
-        clip = db.get(Clip, clip_id)
+        clip = db.get(Clip, UUID(clip_id))
         path = clip.file_path if clip else None
     finally:
         db.close()
