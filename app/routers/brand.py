@@ -1,7 +1,8 @@
 import os
 import re
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Path, UploadFile
 from pydantic import BaseModel
 
 from app.config import settings
@@ -10,6 +11,7 @@ from app.models import BrandKit
 from app.services.brand import ensure_brand
 
 router = APIRouter(prefix="/brand", tags=["brand"])
+ChannelId = Annotated[str, Path(pattern=r"^[\w-]{1,40}$")]  # also keeps it safe as a directory name
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
@@ -22,7 +24,7 @@ class BrandUpdate(BaseModel):
 
 
 @router.get("/{channel_id}")
-def get_brand(channel_id: str, refresh: bool = False):
+def get_brand(channel_id: ChannelId, refresh: bool = False):
     db = SessionLocal()
     try:
         return ensure_brand(db, channel_id, refresh).to_dict()
@@ -31,7 +33,7 @@ def get_brand(channel_id: str, refresh: bool = False):
 
 
 @router.put("/{channel_id}")
-def update_brand(channel_id: str, body: BrandUpdate):
+def update_brand(channel_id: ChannelId, body: BrandUpdate):
     db = SessionLocal()
     try:
         kit = ensure_brand(db, channel_id)
@@ -46,7 +48,7 @@ def update_brand(channel_id: str, body: BrandUpdate):
 
 
 @router.post("/{channel_id}/logo")
-async def upload_logo(channel_id: str, file: UploadFile):
+async def upload_logo(channel_id: ChannelId, file: UploadFile):
     if file.content_type not in ("image/png", "image/jpeg"):
         raise HTTPException(422, "Logo must be PNG or JPEG")
     data = await file.read()
