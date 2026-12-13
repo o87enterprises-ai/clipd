@@ -2,14 +2,15 @@ import json
 import os
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Clip
+from app.models import Account, Clip
 from app.services import plans
+from app.services.auth import current_account
 from app.services.brand import ensure_brand
 from app.services.credits import build_credits
 from app.services.music import fetch_audio
@@ -91,13 +92,13 @@ def clear_music(clip_id: str):
 
 
 @router.post("/{clip_id}/generate")
-def generate_clip(clip_id: str):
+def generate_clip(clip_id: str, acct: Account = Depends(current_account)):
     db = SessionLocal()
     try:
         clip = _get(db, clip_id)
         if clip.status not in ("approved", "generated"):
             raise HTTPException(409, "Approve the segment first")
-        ok, info = plans.can_generate(db, clip_id)
+        ok, info = plans.can_generate(db, clip_id, acct.id)
         if not ok:
             raise HTTPException(402, {"code": "quota", "message":
                 f"{info['label']} plan limit reached ({info['limit']} per {info['per']}).",
@@ -127,7 +128,7 @@ def generate_clip(clip_id: str):
             raise HTTPException(500, str(e))
         clip.file_path, clip.status = out, "generated"
         db.commit()
-        plans.record_usage(db, clip_id)
+        plans.record_usage(db, clip_id, acct.id)
         return {"clip_id": clip_id, "file": out, "credits": build_credits(clip)}
     finally:
         db.close()

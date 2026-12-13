@@ -1,15 +1,11 @@
 import os
 import re
-import time
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 from app.config import settings
 from app.services.keys import MissingKeyError, get_api_key
-
-_CACHE: dict = {}
-CACHE_TTL = 6 * 3600  # search.list costs 100 quota units; reuse results
 
 
 def get_client(write: bool = False):
@@ -30,15 +26,6 @@ def _parse_iso8601(d: str) -> int:
     m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d)
     h, mnt, s = (int(x) if x else 0 for x in m.groups())
     return h * 3600 + mnt * 60 + s
-
-
-def _cached(key, fn):
-    hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
-        return hit[1]
-    val = fn()
-    _CACHE[key] = (time.time(), val)
-    return val
 
 
 def video_details(yt, ids: list[str]) -> list[dict]:
@@ -65,39 +52,34 @@ def video_details(yt, ids: list[str]) -> list[dict]:
 def search_videos(query: str, order: str = "viewCount", cc_only: bool = False,
                   duration: str = "long", channel_id: str | None = None,
                   category_id: str | None = None, max_results: int = 12) -> list[dict]:
-    def run():
-        yt = get_client()
-        params = dict(q=query, part="id", type="video", order=order, maxResults=max_results,
-                      videoDuration=duration, videoEmbeddable="true")
-        if cc_only:
-            params["videoLicense"] = "creativeCommon"
-        if channel_id:
-            params["channelId"] = channel_id
-        if category_id:
-            params["videoCategoryId"] = category_id
-        ids = [i["id"]["videoId"] for i in yt.search().list(**params).execute().get("items", [])]
-        return video_details(yt, ids)
-
-    return _cached(("v", query, order, cc_only, duration, channel_id, category_id, max_results), run)
+    """Uncached; callers go through services.search_guard.cached_search."""
+    yt = get_client()
+    params = dict(q=query, part="id", type="video", order=order, maxResults=max_results,
+                  videoDuration=duration, videoEmbeddable="true")
+    if cc_only:
+        params["videoLicense"] = "creativeCommon"
+    if channel_id:
+        params["channelId"] = channel_id
+    if category_id:
+        params["videoCategoryId"] = category_id
+    ids = [i["id"]["videoId"] for i in yt.search().list(**params).execute().get("items", [])]
+    return video_details(yt, ids)
 
 
 def search_channels(query: str, max_results: int = 6) -> list[dict]:
-    def run():
-        yt = get_client()
-        resp = yt.search().list(q=query, part="id", type="channel", maxResults=max_results).execute()
-        ids = [i["id"]["channelId"] for i in resp.get("items", [])]
-        if not ids:
-            return []
-        det = yt.channels().list(id=",".join(ids), part="snippet,statistics").execute()
-        return [{
-            "channel_id": c["id"], "title": c["snippet"]["title"],
-            "description": c["snippet"].get("description", "")[:200],
-            "subscribers": int(c["statistics"].get("subscriberCount", 0)),
-            "video_count": int(c["statistics"].get("videoCount", 0)),
-            "thumbnail": c["snippet"]["thumbnails"].get("default", {}).get("url"),
-        } for c in det.get("items", [])]
-
-    return _cached(("c", query, max_results), run)
+    yt = get_client()
+    resp = yt.search().list(q=query, part="id", type="channel", maxResults=max_results).execute()
+    ids = [i["id"]["channelId"] for i in resp.get("items", [])]
+    if not ids:
+        return []
+    det = yt.channels().list(id=",".join(ids), part="snippet,statistics").execute()
+    return [{
+        "channel_id": c["id"], "title": c["snippet"]["title"],
+        "description": c["snippet"].get("description", "")[:200],
+        "subscribers": int(c["statistics"].get("subscriberCount", 0)),
+        "video_count": int(c["statistics"].get("videoCount", 0)),
+        "thumbnail": c["snippet"]["thumbnails"].get("default", {}).get("url"),
+    } for c in det.get("items", [])]
 
 
 def download_video(youtube_id: str, output_dir: str) -> str:

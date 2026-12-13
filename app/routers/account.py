@@ -1,24 +1,34 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
 from app.db import SessionLocal
-from app.services import keys, plans
+from app.models import Account
+from app.routers.auth import public
+from app.services import billing, keys, plans
+from app.services.auth import current_account, optional_account
 
 router = APIRouter(tags=["account"])
 
 
 @router.get("/config")
-def config():
+def config(acct: Account | None = Depends(optional_account)):
+    """Public. Hosted visitors who aren't signed in get authenticated=false and no usage."""
     db = SessionLocal()
     try:
+        hosted = settings.clipd_mode == "hosted"
         return {
             "mode": settings.clipd_mode,
-            "needs_key": settings.clipd_mode != "hosted" and keys.needs_key(),
+            "needs_key": not hosted and keys.needs_key(),
             "can_publish": keys.can_publish(),
             "dry_run": settings.clipd_dry_run,
-            "usage": plans.usage_info(db),
+            "authenticated": acct is not None,
+            "account": public(acct) if hosted and acct else None,
+            "usage": plans.usage_info(db, acct.id) if acct else None,
             "plans": plans.PLANS,
+            "trial_days": plans.TRIAL_DAYS,
+            "billing": hosted and billing.enabled(),
+            "signup": hosted and settings.allow_signup,
         }
     finally:
         db.close()
@@ -44,16 +54,16 @@ class PlanBody(BaseModel):
 
 
 @router.put("/account/plan")
-def set_plan(body: PlanBody):
-    """Dev-only plan switch. Real plan changes must come from the billing provider's webhook."""
-    if not settings.clipd_dry_run:
+def set_plan(body: PlanBody, acct: Account = Depends(current_account)):
+    """Dev-only plan switch (dry run). Real plan changes come from Stripe or an admin."""
+    if not settings.clipd_dry_run or settings.clipd_mode == "hosted":
         raise HTTPException(403, "Plan changes come from billing")
     if body.plan not in plans.PLANS:
         raise HTTPException(422, "Unknown plan")
     db = SessionLocal()
     try:
-        plans.get_account(db).plan = body.plan
+        plans.get_account(db, acct.id).plan = body.plan
         db.commit()
-        return plans.usage_info(db)
+        return plans.usage_info(db, acct.id)
     finally:
         db.close()

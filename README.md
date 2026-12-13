@@ -13,8 +13,33 @@ Flow: **Discover** (topics/keywords → channels + videos, in-app embed viewer) 
 | YouTube keys | **You supply your own** (Settings tab) | The service's keys (server env) |
 | Limits | None | Plan quotas (below) |
 
-Hosted plans (rolling windows): Free trial 1 video / month · Pro 1 / week · Premium 7 / week · Platinum 1 / day.
-Regenerating a clip you already counted is free. Billing is **not wired up yet** (see TODO).
+Hosted plans (rolling windows): Free 1 video / month · Pro $0.99/mo, 1 / week · Premium $4.99/mo, 4 / week ·
+Platinum $9.99/mo, 7 / week. Every paid plan starts with a 30-day free trial (one per account).
+Regenerating a clip you already counted is free.
+
+## Hosted setup: accounts, Stripe, search limits
+
+Set these on the API host (never commit them):
+
+```
+CLIPD_MODE=hosted
+SECRET_KEY=<24+ random characters; signs login tokens>
+YOUTUBE_API_KEY=...            DATABASE_URL=postgresql://...      OPENAI_API_KEY=...
+APP_URL=https://<your dashboard>         # Stripe redirects back here
+STRIPE_SECRET_KEY=sk_...  STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_PRICE_PRO=price_...  STRIPE_PRICE_PREMIUM=price_...  STRIPE_PRICE_PLATINUM=price_...
+```
+
+1. **Stripe:** with a test-mode `STRIPE_SECRET_KEY` in your shell, run `python -m scripts.stripe_setup`
+   (add `--webhook-url https://<api>/billing/webhook` to create the endpoint too). It prints the `STRIPE_PRICE_*`
+   lines. Without `--webhook-url`, add an endpoint in the Stripe dashboard for
+   `customer.subscription.created|updated|deleted` and copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+   Checkout starts the 30-day trial; the webhook moves the account between plans and back to Free on cancel.
+2. **Admin and complimentary accounts:** `python -m scripts.create_user --email you@x.com --admin --plan platinum --comped`
+   (prompts for the password). `--comped` plans are never changed by Stripe. Admins can also use `PUT /admin/users/{id}`.
+3. **Search limits:** discover results are stored as JSON text in `search_cache` (24h), so repeats cost no quota.
+   Fresh YouTube lookups are capped per plan per day and by a global daily unit budget (`YT_DAILY_UNIT_BUDGET`,
+   default 9000 of YouTube's 10,000), plus a per-account burst limit. Over a limit the API returns 429 with `Retry-After`.
 
 ## Your own YouTube keys (self-host)
 
@@ -57,5 +82,6 @@ a worker, so it runs on a separate host (VM, Fly.io, Railway, ...).
 
 ## TODO before a hosted launch
 
-User auth and per-user OAuth tokens, Stripe billing + webhooks driving `accounts.plan`, Alembic migrations,
+Per-user data isolation (sources, clips and brand kits are still shared by all accounts), per-user YouTube OAuth
+tokens for publishing, Alembic migrations (new columns need a manual migration on an existing database),
 a job queue in production (Redis + worker), YouTube API compliance audit and quota extension.

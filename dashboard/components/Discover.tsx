@@ -64,7 +64,7 @@ export function Discover({ onSelected, onNeedKey }: { onSelected: () => void; on
       </form>
       <label className="check"><input type="checkbox" checked={ccOnly} onChange={(e) => setCcOnly(e.target.checked)} />
         Creative Commons only (videos you are licensed to reuse with credit)</label>
-      <p className="meta">Each search costs YouTube API quota; results are cached for 6 hours.</p>
+      <p className="meta">Fresh searches use YouTube API quota and are limited per plan. Repeat searches are free (results are saved for 24 hours).</p>
       {err && <p className="err">{err}</p>}
 
       {channels.length > 0 && !channelId && (

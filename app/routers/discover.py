@@ -1,12 +1,14 @@
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from googleapiclient.errors import HttpError
 from pydantic import BaseModel
 
 from app.db import SessionLocal
-from app.models import SourceVideo
+from app.models import Account, SourceVideo
+from app.services.auth import current_account
 from app.services.keys import MissingKeyError
+from app.services.search_guard import cached_search, start_request
 from app.services.youtube import search_channels, search_videos
 from app.worker import analyze_source
 
@@ -41,13 +43,25 @@ def _yt_error(e: Exception):
 
 
 @router.post("/discover/search")
-def discover(req: SearchRequest):
-    """Topic/keyword search -> matching videos (embeddable only) and channels."""
+def discover(req: SearchRequest, acct: Account = Depends(current_account)):
+    """Topic/keyword search -> matching videos (embeddable only) and channels.
+
+    Results are cached in the database and fresh YouTube calls are rate limited per account.
+    """
+    q = " ".join(req.query.lower().split())
+    db = SessionLocal()
     try:
-        videos = search_videos(req.query, req.order, req.cc_only, req.duration, req.channel_id)
-        channels = [] if req.channel_id else search_channels(req.query)
+        start_request(db, acct)
+        videos = cached_search(db, acct, "videos", q,
+                               dict(order=req.order, cc=req.cc_only, duration=req.duration, channel=req.channel_id),
+                               lambda: search_videos(req.query, req.order, req.cc_only, req.duration, req.channel_id))
+        channels = [] if req.channel_id else cached_search(db, acct, "channels", q, {}, lambda: search_channels(req.query))
+    except HTTPException:
+        raise
     except Exception as e:
         _yt_error(e)
+    finally:
+        db.close()
     return {"videos": videos, "channels": channels}
 
 
