@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-// Pointer-driven 3D tilt: swap /clipd-logo.jpg for a transparent PNG later and drop the .plate styles.
+// Pointer-driven 3D tilt of the transparent Clip'd logo (public/clipd-logo.png).
 export function Logo3D() {
   const stage = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function Logo3D() {
       <div ref={card} className="l3-card">
         <div className="plate" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="l3-img" src="/clipd-logo.jpg" alt="" draggable={false} width={1000} height={667} />
+        <img className="l3-img" src="/clipd-logo.png" alt="" draggable={false} width={1130} height={572} />
         <div className="l3-glare" />
       </div>
     </div>

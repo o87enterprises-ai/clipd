@@ -14,27 +14,12 @@ const FEATURES = [
   ["♪", "Music and credits", "Blend backing tracks, auto-credit every creator before you post.", "Review and post"],
 ] as const;
 
-export function Reel({ size = 96 }: { size?: number }) {
-  const holes = [0, 60, 120, 180, 240, 300];
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" className="reel">
-      <circle cx="50" cy="50" r="46" fill="#ff0033" />
-      <circle cx="50" cy="50" r="46" fill="none" stroke="#ff5a73" strokeWidth="2" />
-      {holes.map((a) => (
-        <circle key={a} cx={(50 + 26 * Math.cos((a * Math.PI) / 180)).toFixed(2)} cy={(50 + 26 * Math.sin((a * Math.PI) / 180)).toFixed(2)} r="9" fill="#0f0f0f" />
-      ))}
-      <circle cx="50" cy="50" r="9" fill="#0f0f0f" />
-      <circle cx="50" cy="50" r="3.5" fill="#ff0033" />
-    </svg>
-  );
-}
-
 export function Hero({ go }: { go: (id: string) => void }) {
   return (
     <>
       <div className="topstrip"><span>TURN LONG VIDEOS INTO SHORTS. CREDIT EVERY CREATOR.</span><span>OPEN SOURCE · BRING YOUR OWN KEY</span></div>
       <nav className="nav">
-        <span className="nav-logo"><Reel size={22} /> Clip&apos;d</span>
+        <a className="nav-logo" href="#top" aria-label="Clip'd home">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="brand-img" src="/clipd-logo-sm.png" alt="Clip'd" width={283} height={140} /></a>
         <span className="nav-links">
           <a href="#how">How it works</a><a href="#app" onClick={() => go("discover")}>Workspace</a><a href="#plans">Plans</a>
         </span>

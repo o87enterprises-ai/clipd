@@ -24,7 +24,7 @@ export function NavBar({ email, isAdmin, items, current, canBack, onBack, onGo, 
     <>
       <header className="topbar">
         <button className="navbtn" onClick={onBack} disabled={!canBack} aria-label="Back">← Back</button>
-        <a className="navbrand" href="#top">Clip&apos;d</a>
+        <a className="navbrand" href="#top" aria-label="Clip'd home">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/clipd-logo-sm.png" alt="Clip'd" width={283} height={140} /></a>
         <span style={{ flex: 1 }} />
         {email && <span className="navwho">{email}</span>}
         <button className="navbtn burger" onClick={() => setOpen(true)} aria-label="Open account menu" aria-expanded={open}>☰</button>

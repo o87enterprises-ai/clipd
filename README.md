@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="dashboard/public/clipd-logo.png" alt="Clip'd" width="420">
+</p>
+
 # Clip'd
 
 Search a topic, pick source videos, let Clip'd find the most replayed / most viral segments, then generate
