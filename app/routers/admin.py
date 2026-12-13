@@ -55,7 +55,7 @@ def build_metrics(db) -> dict:
     for j in done:
         s = db.query(SourceVideo).filter_by(youtube_id=j.ref).first()
         minutes += (s.duration_sec or 0) / 60 if s else 0
-    openai = round(minutes * WHISPER_USD_PER_MIN, 2)
+    openai = 0.0 if settings.llm_base_url else round(minutes * WHISPER_USD_PER_MIN, 2)  # custom endpoint (Groq free tier) = $0
     day_ago = now - timedelta(days=1)
     yt_units = int(db.query(func.coalesce(func.sum(SearchLog.units), 0)).filter(SearchLog.ts >= day_ago).scalar())
     return {

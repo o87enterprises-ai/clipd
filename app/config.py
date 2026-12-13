@@ -6,7 +6,10 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/clipd"
     redis_url: str = "redis://localhost:6379/0"
-    openai_api_key: str = ""
+    openai_api_key: str = ""   # any OpenAI-compatible key; Groq has a free tier
+    llm_base_url: str = ""     # e.g. https://api.groq.com/openai/v1 (empty = OpenAI)
+    whisper_model: str = "whisper-1"
+    llm_model: str = "gpt-4o-mini"
     youtube_client_secrets_file: str = "./secrets/youtube_client.json"
     youtube_token_file: str = "./secrets/youtube_token.json"
     media_root: str = "./media"

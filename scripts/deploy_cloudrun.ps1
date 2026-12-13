@@ -9,6 +9,9 @@ param(
   [Parameter(Mandatory)] [string] $Project,
   [string] $Region = "us-central1",          # free-tier regions: us-central1, us-east1, us-west1
   [string] $Service = "clipd-api",
+  [string] $LlmBaseUrl = "https://api.groq.com/openai/v1",   # free tier, no card; "" = OpenAI
+  [string] $WhisperModel = "whisper-large-v3-turbo", [string] $LlmModel = "llama-3.3-70b-versatile",
+  [switch] $SkipSecrets,                      # re-run without the secret prompts
   [string] $AppUrl = "https://clipd-8lo.pages.dev",
   [string] $PricePro = "", [string] $PricePremium = "", [string] $PricePlatinum = ""   # from scripts/stripe_setup.py
 )
@@ -31,13 +34,20 @@ function Set-Secret($name, $prompt, [switch]$generate) {
   else { gcloud secrets create $name --data-file=$tmp | Out-Null }
   Remove-Item $tmp
 }
+if (-not $SkipSecrets) {
 Set-Secret SECRET_KEY "" -generate
 Set-Secret CRON_SECRET "" -generate
 Set-Secret DATABASE_URL "Supabase Postgres connection string (pooler URI)"
 Set-Secret YOUTUBE_API_KEY "YouTube Data API key"
-Set-Secret OPENAI_API_KEY "OpenAI API key"
+Set-Secret OPENAI_API_KEY "Groq API key (free, console.groq.com/keys) or OpenAI key"
 Set-Secret STRIPE_SECRET_KEY "Stripe secret key (sk_test_... first; blank to skip)"
 Set-Secret STRIPE_WEBHOOK_SECRET "Stripe webhook signing secret (whsec_...; blank to skip)"
+}
+
+# Cloud Run runs as the default compute service account; let it read the secrets.
+$num = gcloud projects describe $Project --format "value(projectNumber)"
+gcloud projects add-iam-policy-binding $Project --member "serviceAccount:$num-compute@developer.gserviceaccount.com" `
+  --role roles/secretmanager.secretAccessor --condition=None | Out-Null
 
 $secrets = "SECRET_KEY=SECRET_KEY:latest,CRON_SECRET=CRON_SECRET:latest,DATABASE_URL=DATABASE_URL:latest," +
   "YOUTUBE_API_KEY=YOUTUBE_API_KEY:latest,OPENAI_API_KEY=OPENAI_API_KEY:latest"
@@ -50,7 +60,7 @@ foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET") {
 gcloud run deploy $Service --source . --region $Region --allow-unauthenticated `
   --max-instances 1 --min-instances 0 --concurrency 8 --cpu 2 --memory 2Gi --timeout 900 `
   --cpu-throttling --no-cpu-boost `
-  --set-env-vars "APP_URL=$AppUrl,STRIPE_PRICE_PRO=$PricePro,STRIPE_PRICE_PREMIUM=$PricePremium,STRIPE_PRICE_PLATINUM=$PricePlatinum" `
+  --set-env-vars "APP_URL=$AppUrl,STRIPE_PRICE_PRO=$PricePro,STRIPE_PRICE_PREMIUM=$PricePremium,STRIPE_PRICE_PLATINUM=$PricePlatinum,LLM_BASE_URL=$LlmBaseUrl,WHISPER_MODEL=$WhisperModel,LLM_MODEL=$LlmModel" `
   --set-secrets $secrets
 
 $url = gcloud run services describe $Service --region $Region --format "value(status.url)"
@@ -59,8 +69,9 @@ $url = gcloud run services describe $Service --region $Region --format "value(st
 $cron = gcloud secrets versions access latest --secret CRON_SECRET
 $have = gcloud scheduler jobs list --location $Region --filter="name~/clipd-tick$" --format="value(name)"
 $verb = if ($have) { "update" } else { "create" }
+$hdr = if ($have) { "--update-headers" } else { "--headers" }
 gcloud scheduler jobs $verb http clipd-tick --location $Region --schedule "* * * * *" --uri "$url/internal/tick" `
-  --http-method POST --headers "x-cron-secret=$cron" --attempt-deadline 15m
+  --http-method POST $hdr "x-cron-secret=$cron" --attempt-deadline 15m
 
 Write-Host "`nAPI: $url"
 Write-Host "Stripe webhook URL: $url/billing/webhook"
