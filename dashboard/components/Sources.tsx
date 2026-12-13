@@ -50,7 +50,7 @@ export function Sources({ onAnalyzed }: { onAnalyzed: () => void }) {
               <button onClick={() => setWatch(s)}>Watch</button>
               <button className="primary" disabled={s.status === "analyzing" || s.status === "queued"}
                 onClick={() => act(async () => { await api(`/sources/${s.id}/analyze`, "POST"); })}>
-                {s.status === "queued" ? "Queued…" : s.status === "analyzing" ? "Analyzing…" : s.status === "analyzed" ? "Re-analyze" : "Find viral segments"}</button>
+                {s.status === "queued" ? "Queued…" : s.status === "analyzing" ? "Analyzing…" : s.status === "analyzed" ? "Re-analyze" : s.status === "error" ? "Retry" : "Find viral segments"}</button>
               {s.status === "analyzed" && <button onClick={onAnalyzed}>View segments →</button>}
               <button className="danger" onClick={() => act(() => api(`/sources/${s.id}`, "DELETE"))}>Remove</button>
             </div>

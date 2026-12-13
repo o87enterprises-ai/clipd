@@ -1,10 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Account, Config, api, setToken } from "../lib/api";
 
-export function AuthPanel({ config, onAuthed }: { config: Config | null; onAuthed: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+export function AuthPanel({ config, onAuthed, mode }: { config: Config | null; onAuthed: () => void; mode: "login" | "register" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [promo, setPromo] = useState("");
@@ -35,8 +35,8 @@ export function AuthPanel({ config, onAuthed }: { config: Config | null; onAuthe
       <div className="actions">
         <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Sign in" : "Sign up free"}</button>
         {(mode === "register" || config?.signup) && (
-          <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}>
-            {mode === "login" ? "New here? Create an account" : "I have an account"}</button>
+          <Link className="btn" href={mode === "login" ? "/signup/" : "/signin/"}>
+            {mode === "login" ? "New here? Sign up" : "I have an account"}</Link>
         )}
       </div>
       {mode === "register" && <p className="meta">Every paid plan starts with a {config?.trial_days ?? 30}-day free trial.</p>}
