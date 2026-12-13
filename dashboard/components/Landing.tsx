@@ -1,3 +1,5 @@
+import { Logo3D } from "./Logo3D";
+
 const PLANS = [
   { id: "free", label: "Free trial", quota: "1 video", per: "per month", note: "Try the full flow" },
   { id: "pro", label: "Pro", quota: "1 video", per: "per week", note: "Steady weekly posting", popular: false },
@@ -39,8 +41,8 @@ export function Hero({ go }: { go: (id: string) => void }) {
       </nav>
       <header className="hero">
         <p className="eyebrow">FIND. CLIP. CREDIT. POST.</p>
-        {/* Placeholder: swap for the 3D logo image later */}
-        <h1 className="wordmark"><Reel size={150} /><span>Clip&apos;d</span></h1>
+        <h1 className="sr-only">Clip&apos;d</h1>
+        <Logo3D />
         <div className="hero-foot">
           <div className="cta">
             <a className="btn primary" href="#app" onClick={() => go("discover")}>Start clipping</a>
