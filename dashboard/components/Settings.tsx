@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { API, Brand, Config, Source, api } from "../lib/api";
+import { API, Brand, Config, Source, api, authHeaders } from "../lib/api";
+import { Billing } from "./Account";
 
 export function Settings({ config, reloadConfig }: { config: Config | null; reloadConfig: () => void }) {
   const [key, setKey] = useState("");
@@ -23,20 +24,8 @@ export function Settings({ config, reloadConfig }: { config: Config | null; relo
   return (
     <>
       <h3>Plan</h3>
-      {config?.mode === "hosted" ? (
-        <div className="panel">
-          <p><strong>{config.usage.label}</strong> · {config.usage.used} of {config.usage.limit} used this {config.usage.per}
-            {config.usage.resets && <span className="meta"> · next slot {new Date(config.usage.resets).toLocaleString()}</span>}</p>
-          <div className="plans">
-            {Object.entries(config.plans).map(([id, p]) => (
-              <div key={id} className={"plan" + (id === config.usage.plan ? " cur" : "")}>
-                <strong>{p.label}</strong><br />{p.limit} video{p.limit > 1 ? "s" : ""} / {p.per}
-              </div>
-            ))}
-          </div>
-          <p className="meta">Subscriptions and billing are not wired up yet.</p>
-        </div>
-      ) : <p className="meta">Self-hosted: no plan limits. You use your own YouTube keys.</p>}
+      {config?.mode === "hosted" ? <Billing config={config} account={config.account} reloadConfig={reloadConfig} />
+        : <p className="meta">Self-hosted: no plan limits. You use your own YouTube keys.</p>}
 
       {config?.mode !== "hosted" && (
         <>
@@ -73,7 +62,7 @@ function BrandEditor({ brand, onSaved }: { brand: Brand; onSaved: () => void }) 
   const logo = async (f: File | undefined) => {
     if (!f) return;
     const fd = new FormData(); fd.append("file", f);
-    const r = await fetch(`${API}/brand/${b.channel_id}/logo`, { method: "POST", body: fd });
+    const r = await fetch(`${API}/brand/${b.channel_id}/logo`, { method: "POST", body: fd, headers: authHeaders() });
     setMsg(r.ok ? "Logo uploaded." : "Upload failed (PNG/JPEG under 2 MB)."); if (r.ok) onSaved();
   };
   return (

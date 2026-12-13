@@ -96,3 +96,7 @@ input[type=color] { padding: 0; height: 32px; } input[type=range] { padding: 0; 
 .l3-glare { position: absolute; inset: 0; pointer-events: none; transform: translateZ(70px); mix-blend-mode: soft-light;
   background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.55), transparent 42%);
   -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+
+.plancard .price { font-size: 20px; font-weight: 700; color: var(--txt); margin-bottom: 6px; }
+.auth { max-width: 420px; }
+.plan .actions { margin-top: 8px; }

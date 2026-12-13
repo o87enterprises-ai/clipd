@@ -35,7 +35,7 @@ def test_ass_color_is_bgr():
     assert _ass_color("#FF3B7A") == "&H007A3BFF"
 
 
-@pytest.mark.parametrize("plan,limit", [("free", 1), ("pro", 1), ("premium", 7), ("platinum", 1)])
+@pytest.mark.parametrize("plan,limit", [("free", 1), ("pro", 1), ("premium", 4), ("platinum", 7)])
 def test_plan_limits(db, monkeypatch, plan, limit):
     monkeypatch.setattr(settings, "clipd_mode", "hosted")
     plans.get_account(db).plan = plan
@@ -49,8 +49,8 @@ def test_plan_limits(db, monkeypatch, plan, limit):
 
 def test_plan_window_expires(db, monkeypatch):
     monkeypatch.setattr(settings, "clipd_mode", "hosted")
-    plans.get_account(db).plan = "platinum"
-    db.add(UsageEvent(account_id="default", clip_id="old", ts=datetime.utcnow() - timedelta(days=1, minutes=1)))
+    plans.get_account(db).plan = "pro"
+    db.add(UsageEvent(account_id="default", clip_id="old", ts=datetime.utcnow() - timedelta(days=7, minutes=1)))
     db.commit()
     assert plans.can_generate(db, "new")[0]
 

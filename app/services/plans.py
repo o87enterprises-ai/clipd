@@ -3,13 +3,18 @@ from datetime import datetime, timedelta
 from app.config import settings
 from app.models import Account, UsageEvent
 
-# Rolling windows. Prices live in the billing provider, not here.
+TRIAL_DAYS = 30  # every paid plan starts with a free month (applied at Stripe checkout)
+
+# Rolling windows. `price` is display-only: the real price lives in Stripe.
+# `searches_per_day` caps fresh YouTube lookups (a discover request makes up to 2: videos and
+# channels); cached results are free, so a typical day is about half this many new searches.
 PLANS = {
-    "free": {"label": "Free trial", "limit": 1, "window_days": 30, "per": "month"},
-    "pro": {"label": "Pro", "limit": 1, "window_days": 7, "per": "week"},
-    "premium": {"label": "Premium", "limit": 7, "window_days": 7, "per": "week"},
-    "platinum": {"label": "Platinum", "limit": 1, "window_days": 1, "per": "day"},
+    "free": {"label": "Free", "limit": 1, "window_days": 30, "per": "month", "price": 0, "searches_per_day": 6},
+    "pro": {"label": "Pro", "limit": 1, "window_days": 7, "per": "week", "price": 0.99, "searches_per_day": 10},
+    "premium": {"label": "Premium", "limit": 4, "window_days": 7, "per": "week", "price": 4.99, "searches_per_day": 20},
+    "platinum": {"label": "Platinum", "limit": 7, "window_days": 7, "per": "week", "price": 9.99, "searches_per_day": 40},
 }
+PAID = ("pro", "premium", "platinum")
 
 
 def get_account(db, account_id: str = "default") -> Account:

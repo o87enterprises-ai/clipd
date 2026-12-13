@@ -1,10 +1,10 @@
 import { Logo3D } from "./Logo3D";
 
 const PLANS = [
-  { id: "free", label: "Free trial", quota: "1 video", per: "per month", note: "Try the full flow" },
-  { id: "pro", label: "Pro", quota: "1 video", per: "per week", note: "Steady weekly posting", popular: false },
-  { id: "premium", label: "Premium", quota: "7 videos", per: "per week", note: "Most popular", popular: true },
-  { id: "platinum", label: "Platinum", quota: "1 video", per: "per day", note: "Daily channel growth" },
+  { id: "free", label: "Free", price: "$0", quota: "1 video", per: "per month", note: "Try the full flow", popular: false },
+  { id: "pro", label: "Pro", price: "$0.99/mo", quota: "1 video", per: "per week", note: "Steady weekly posting", popular: false },
+  { id: "premium", label: "Premium", price: "$4.99/mo", quota: "4 videos", per: "per week", note: "Most popular", popular: true },
+  { id: "platinum", label: "Platinum", price: "$9.99/mo", quota: "7 videos", per: "per week", note: "A Short every day", popular: false },
 ];
 
 const FEATURES = [
@@ -65,12 +65,13 @@ export function Hero({ go }: { go: (id: string) => void }) {
 export function Plans() {
   return (
     <section id="plans" className="plans-sec">
-      <div className="sec-head"><h2>Choose your plan</h2><span>Self-hosting is always free with your own YouTube key.</span></div>
+      <div className="sec-head"><h2>Choose your plan</h2><span>Every paid plan starts with a 30-day free trial. Self-hosting is always free with your own YouTube key.</span></div>
       <div className="plan-grid">
         {PLANS.map((p) => (
           <div key={p.id} className={"plancard" + (p.popular ? " pop" : "")}>
             {p.popular && <span className="ribbon">MOST POPULAR</span>}
             <h3>{p.label}</h3>
+            <div className="price">{p.price}</div>
             <div className="quota">{p.quota}</div>
             <div className="per">{p.per}</div>
             <p>{p.note}</p>

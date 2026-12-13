@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { API, ApiError, Clip, api } from "../lib/api";
+import { ApiError, Clip, api, mediaUrl } from "../lib/api";
 
 export function Review({ status }: { status: "generated" | "uploaded" | "rejected" }) {
   const [clips, setClips] = useState<Clip[]>([]);
@@ -52,7 +52,7 @@ function ReviewCard({ clip, reload }: { clip: Clip; reload: () => void }) {
   return (
     <div className="card">
       <div className="preview">
-        {clip.status !== "rejected" ? <video src={`${API}/clips/${clip.id}/video`} controls preload="metadata" /> : "Rejected"}
+        {clip.status !== "rejected" ? <video src={mediaUrl(`/clips/${clip.id}/video`)} controls preload="metadata" /> : "Rejected"}
       </div>
       <div>
         <div className="meta">{clip.source_title} · {clip.channel}</div>

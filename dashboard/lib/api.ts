@@ -26,11 +26,21 @@ export type Brand = {
   channel_id: string; name: string; primary: string; secondary: string; accent: string; font: string;
   avatar_path: string | null; logo_path: string | null; use_avatar_logo: boolean; palette: string[] | null;
 };
+export type Usage = { plan: string; label?: string; limit: number | null; per?: string; used: number; remaining: number | null; resets: string | null };
+export type PlanInfo = { label: string; limit: number; per: string; price: number; window_days: number; searches_per_day: number };
+export type Account = { email: string; plan: string; is_admin: boolean; comped: boolean; status: string | null; trial_end: string | null; has_billing: boolean };
 export type Config = {
   mode: "selfhost" | "hosted"; needs_key: boolean; can_publish: boolean; dry_run: boolean;
-  usage: { plan: string; label?: string; limit: number | null; per?: string; used: number; remaining: number | null; resets: string | null };
-  plans: Record<string, { label: string; limit: number; per: string }>;
+  authenticated: boolean; account: Account | null; usage: Usage | null;
+  plans: Record<string, PlanInfo>; trial_days: number; billing: boolean; signup: boolean;
 };
+
+const TOKEN = "clipd_token";
+export const getToken = () => (typeof window === "undefined" ? null : window.localStorage.getItem(TOKEN));
+export const setToken = (t: string | null) => { if (t) window.localStorage.setItem(TOKEN, t); else window.localStorage.removeItem(TOKEN); };
+export const authHeaders = (): Record<string, string> => { const t = getToken(); return t ? { Authorization: `Bearer ${t}` } : {}; };
+/** <video>/<img> tags can't send headers; the video endpoint accepts ?token= instead. */
+export const mediaUrl = (path: string) => { const t = getToken(); return `${API}${path}${t ? `?token=${encodeURIComponent(t)}` : ""}`; };
 
 export class ApiError extends Error {
   code?: string;
@@ -40,12 +50,13 @@ export class ApiError extends Error {
 export async function api<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...authHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
     const d = j.detail;
+    if (res.status === 401 && getToken()) { setToken(null); window.dispatchEvent(new Event("clipd:logout")); }
     if (d && typeof d === "object" && !Array.isArray(d)) throw new ApiError(d.message ?? res.statusText, d.code);
     throw new ApiError(typeof d === "string" ? d : Array.isArray(d) ? d.map((x: { msg: string }) => x.msg).join("; ") : `${res.status} ${res.statusText}`);
   }

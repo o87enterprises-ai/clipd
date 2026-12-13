@@ -111,6 +111,33 @@ class Account(Base):
     id = Column(String(64), primary_key=True)
     plan = Column(String(16), default="free")
     created_at = Column(DateTime, default=datetime.utcnow)
+    email = Column(String(255), unique=True, nullable=True)
+    password_hash = Column(Text, nullable=True)
+    is_admin = Column(Boolean, default=False)
+    comped = Column(Boolean, default=False)  # free plan set by an admin; billing never changes it
+    stripe_customer_id = Column(String(64), nullable=True, index=True)
+    stripe_subscription_id = Column(String(64), nullable=True)
+    plan_status = Column(String(24), nullable=True)  # trialing | active | past_due | canceled
+    trial_end = Column(DateTime, nullable=True)
+
+
+class SearchCache(Base):
+    """Previous YouTube search results, stored as plain JSON text to save API quota."""
+    __tablename__ = "search_cache"
+    key = Column(String(64), primary_key=True)  # sha256 of the request
+    kind = Column(String(8))                    # videos | channels
+    query = Column(Text)
+    payload = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SearchLog(Base):
+    """One row per discover request; units > 0 only when YouTube was actually called."""
+    __tablename__ = "search_log"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    account_id = Column(String(64), index=True)
+    ts = Column(DateTime, default=datetime.utcnow, index=True)
+    units = Column(Integer, default=0)
 
 
 class UsageEvent(Base):
