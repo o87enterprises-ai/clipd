@@ -89,3 +89,8 @@ a worker, so it runs on a separate host (VM, Fly.io, Railway, ...).
 Per-user data isolation (sources, clips and brand kits are still shared by all accounts), per-user YouTube OAuth
 tokens for publishing, Alembic migrations (new columns need a manual migration on an existing database),
 a job queue in production (Redis + worker), YouTube API compliance audit and quota extension.
+
+## License
+
+Clip'd's code is released under the [MIT License](LICENSE). The MIT license covers this software only, not the videos and music you clip: you still need the rights to anything you reuse (see the notes above).
+
