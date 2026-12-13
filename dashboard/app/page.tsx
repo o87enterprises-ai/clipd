@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Discover } from "../components/Discover";
+import { Hero, Plans } from "../components/Landing";
 import { Review } from "../components/Review";
 import { Segments } from "../components/Segments";
 import { Settings } from "../components/Settings";
@@ -25,9 +26,11 @@ export default function Page() {
   useEffect(() => { loadConfig(); }, [loadConfig]);
 
   return (
-    <main>
+    <>
+    <Hero go={(id) => setTab(id as Tab)} />
+    <main id="app">
       <div className="row" style={{ alignItems: "center" }}>
-        <h1 style={{ flex: 1 }}>Clip&apos;d</h1>
+        <h2 style={{ flex: 1 }}>Workspace</h2>
         {config?.mode === "hosted" && <span className="badge ok">{config.usage.label}: {config.usage.remaining} left</span>}
         {config?.dry_run && <span className="badge bad">dry run: nothing is uploaded</span>}
       </div>
@@ -46,5 +49,8 @@ export default function Page() {
       {tab === "published" && <Review status="uploaded" />}
       {tab === "settings" && <Settings config={config} reloadConfig={loadConfig} />}
     </main>
+    <Plans />
+    <footer className="foot">Clip&apos;d · Attribution is not a license: only reuse what you have rights to.</footer>
+    </>
   );
 }
