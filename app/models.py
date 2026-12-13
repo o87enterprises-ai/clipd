@@ -26,6 +26,7 @@ class SourceVideo(Base):
     status = Column(String(16), default="selected")
     error = Column(Text, nullable=True)
     heatmap = Column(JSON, nullable=True)  # "most replayed" data when available
+    transcript = Column(JSON, nullable=True)  # kept in the DB: hosted disks are wiped between runs
     clips = relationship("Clip", back_populates="source")
 
     def to_dict(self):
@@ -121,6 +122,24 @@ class Account(Base):
     trial_end = Column(DateTime, nullable=True)
 
 
+class Job(Base):
+    """Hosted work queue: analyze a video or generate a Short. Higher plans are served first."""
+    __tablename__ = "jobs"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id = Column(String(64), index=True)
+    kind = Column(String(12))                      # analyze | generate
+    ref = Column(String(40))                       # youtube_id or clip_id
+    payload = Column(JSON, nullable=True)
+    priority = Column(Integer, default=0)          # plan tier at enqueue time
+    status = Column(String(10), default="queued", index=True)  # queued | running | done | error
+    error = Column(Text, nullable=True)
+    est_seconds = Column(Integer, default=60)
+    seconds = Column(Float, default=0.0)           # wall time actually used (the metered cost)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+
 class SearchCache(Base):
     """Previous YouTube search results, stored as plain JSON text to save API quota."""
     __tablename__ = "search_cache"
@@ -147,3 +166,15 @@ class UsageEvent(Base):
     account_id = Column(String(64), index=True)
     clip_id = Column(String(36), unique=True)
     ts = Column(DateTime, default=datetime.utcnow)
+
+
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code_hash = Column(String(64), unique=True, nullable=False)  # sha256 of the lowercased code
+    plan = Column(String(16), default="platinum")
+    max_uses = Column(Integer, default=1)
+    uses = Column(Integer, default=0)
+    expires_at = Column(DateTime, nullable=True)
+    note = Column(String(120), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)

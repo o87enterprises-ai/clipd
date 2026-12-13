@@ -35,7 +35,7 @@ def test_ass_color_is_bgr():
     assert _ass_color("#FF3B7A") == "&H007A3BFF"
 
 
-@pytest.mark.parametrize("plan,limit", [("free", 1), ("pro", 1), ("premium", 4), ("platinum", 7)])
+@pytest.mark.parametrize("plan,limit", [("free", 1), ("pro", 2), ("premium", 6), ("platinum", 12)])
 def test_plan_limits(db, monkeypatch, plan, limit):
     monkeypatch.setattr(settings, "clipd_mode", "hosted")
     plans.get_account(db).plan = plan

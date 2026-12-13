@@ -12,14 +12,14 @@ SEG_SEC = 1200  # 20-min mp3 segments stay well under the API's 25 MB file limit
 def _transcribe_file(client, path: str) -> dict:
     with open(path, "rb") as f:
         return client.audio.transcriptions.create(
-            model="whisper-1", file=f, response_format="verbose_json",
+            model=settings.whisper_model, file=f, response_format="verbose_json",
             timestamp_granularities=["word"],
         ).model_dump()
 
 
 def transcribe(video_path: str, work_dir: str) -> dict:
     """Extract mono 16 kHz mp3 in 20-min segments, transcribe each, merge with offsets."""
-    client = OpenAI(api_key=settings.openai_api_key)
+    client = OpenAI(api_key=settings.openai_api_key, base_url=settings.llm_base_url or None)
     pattern = os.path.join(work_dir, "seg%03d.mp3")
     for old in glob.glob(os.path.join(work_dir, "seg*.mp3")):
         os.remove(old)

@@ -9,7 +9,7 @@ export type Channel = { channel_id: string; title: string; description: string; 
 export type Source = {
   id: string; youtube_id: string; title: string; channel: string; channel_id: string;
   duration_sec: number; view_count: number; thumbnail: string | null; url: string;
-  status: "selected" | "analyzing" | "analyzed" | "error"; error: string | null;
+  status: "selected" | "queued" | "analyzing" | "analyzed" | "error"; error: string | null;
   has_heatmap: boolean; clip_count: number;
 };
 export type Music = {
@@ -26,6 +26,8 @@ export type Brand = {
   channel_id: string; name: string; primary: string; secondary: string; accent: string; font: string;
   avatar_path: string | null; logo_path: string | null; use_avatar_logo: boolean; palette: string[] | null;
 };
+export type Job = { id: string; kind: "analyze" | "generate"; ref: string; status: "queued" | "running" | "done" | "error"; error: string | null; position: number | null; eta_seconds: number | null };
+export const fmtEta = (s: number | null) => (s === null ? "" : s < 90 ? "about a minute" : `about ${Math.round(s / 60)} min`);
 export type Usage = { plan: string; label?: string; limit: number | null; per?: string; used: number; remaining: number | null; resets: string | null };
 export type PlanInfo = { label: string; limit: number; per: string; price: number; window_days: number; searches_per_day: number };
 export type Account = { email: string; plan: string; is_admin: boolean; comped: boolean; status: string | null; trial_end: string | null; has_billing: boolean };

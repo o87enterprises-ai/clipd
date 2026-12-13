@@ -9,11 +9,12 @@ from pydantic import BaseModel, Field
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Account, Clip
-from app.services import plans
+from app.services import plans, queue
 from app.services.auth import current_account
 from app.services.brand import ensure_brand
 from app.services.credits import build_credits
 from app.services.music import fetch_audio
+from app.services.youtube import download_section
 from app.services.video import generate_short
 
 router = APIRouter(prefix="/clips", tags=["clips"])
@@ -91,10 +92,75 @@ def clear_music(clip_id: str):
         db.close()
 
 
+def _shift(transcript: dict, offset: float) -> dict:
+    """Re-time word timestamps so they match a video section that starts `offset` seconds in."""
+    return {**transcript, "words": [{**w, "start": w["start"] - offset, "end": w["end"] - offset}
+                                    for w in transcript.get("words", [])]}
+
+
+def run_generate(db, clip_id: str, account_id: str) -> dict:
+    """Render the Short (blocking). Used directly when self-hosting and by the queue when hosted."""
+    clip = _get(db, clip_id)
+    if clip.status not in ("approved", "generated"):
+        raise HTTPException(409, "Approve the segment first")
+    ok, info = plans.can_generate(db, clip_id, account_id)
+    if not ok:
+        raise HTTPException(402, {"code": "quota", "message":
+            f"{info['label']} plan limit reached ({info['limit']} per {info['per']}).",
+            "resets": info["resets"]})
+
+    src = clip.source
+    yid = src.youtube_id
+    media_dir = os.path.join(settings.media_root, yid)
+    transcript = src.transcript
+    if not transcript:
+        try:
+            with open(os.path.join(media_dir, "transcript.json"), encoding="utf-8") as f:
+                transcript = json.load(f)
+        except FileNotFoundError:
+            raise HTTPException(409, "Analyze this video first")
+    brand = ensure_brand(db, src.channel_id) if src.channel_id else None
+
+    music = None
+    if clip.music_video_id:
+        try:
+            music = dict(music_path=fetch_audio(clip.music_video_id), music_start=clip.music_start or 0.0,
+                         music_end=clip.music_end, orig_volume=clip.orig_volume,
+                         music_volume=clip.music_volume, duck=bool(clip.duck))
+        except Exception as e:
+            raise HTTPException(502, f"Could not fetch music track: {e}")
+
+    start, end, section = clip.start_sec, clip.end_sec, None
+    if settings.clipd_mode == "hosted":  # fetch just this segment; the disk is temporary
+        try:
+            section, offset = download_section(yid, media_dir, start, end)
+        except Exception as e:
+            raise HTTPException(502, f"Could not download the video segment: {e}")
+        transcript, start, end, source_file = _shift(transcript, offset), start - offset, end - offset, section
+    else:
+        source_file = os.path.join(media_dir, f"{yid}.mp4")
+
+    out = os.path.join(media_dir, f"{clip.id}.mp4")
+    try:
+        generate_short(source_file, out, start, end, transcript, brand=brand, music=music,
+                       credit=f"Source: {src.channel}")
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+    finally:
+        if section and os.path.exists(section):
+            os.remove(section)
+    clip.file_path, clip.status = out, "generated"
+    db.commit()
+    plans.record_usage(db, clip_id, account_id)
+    return {"clip_id": clip_id, "file": out, "credits": build_credits(clip)}
+
+
 @router.post("/{clip_id}/generate")
 def generate_clip(clip_id: str, acct: Account = Depends(current_account)):
     db = SessionLocal()
     try:
+        if settings.clipd_mode != "hosted":
+            return run_generate(db, clip_id, acct.id)
         clip = _get(db, clip_id)
         if clip.status not in ("approved", "generated"):
             raise HTTPException(409, "Approve the segment first")
@@ -103,36 +169,9 @@ def generate_clip(clip_id: str, acct: Account = Depends(current_account)):
             raise HTTPException(402, {"code": "quota", "message":
                 f"{info['label']} plan limit reached ({info['limit']} per {info['per']}).",
                 "resets": info["resets"]})
-
-        src = clip.source
-        yid = src.youtube_id
-        media_dir = os.path.join(settings.media_root, yid)
-        with open(os.path.join(media_dir, "transcript.json"), encoding="utf-8") as f:
-            transcript = json.load(f)
-        brand = ensure_brand(db, src.channel_id) if src.channel_id else None
-
-        music = None
-        if clip.music_video_id:
-            try:
-                music = dict(music_path=fetch_audio(clip.music_video_id), music_start=clip.music_start or 0.0,
-                             music_end=clip.music_end, orig_volume=clip.orig_volume,
-                             music_volume=clip.music_volume, duck=bool(clip.duck))
-            except Exception as e:
-                raise HTTPException(502, f"Could not fetch music track: {e}")
-
-        out = os.path.join(media_dir, f"{clip.id}.mp4")
-        try:
-            generate_short(os.path.join(media_dir, f"{yid}.mp4"), out, clip.start_sec, clip.end_sec,
-                           transcript, brand=brand, music=music, credit=f"Source: {src.channel}")
-        except RuntimeError as e:
-            raise HTTPException(500, str(e))
-        clip.file_path, clip.status = out, "generated"
-        db.commit()
-        plans.record_usage(db, clip_id, acct.id)
-        return {"clip_id": clip_id, "file": out, "credits": build_credits(clip)}
+        return {"queued": True, "job": queue.enqueue(db, acct, "generate", clip_id)}
     finally:
         db.close()
-
 
 @router.post("/{clip_id}/reject")
 def reject_clip(clip_id: str):

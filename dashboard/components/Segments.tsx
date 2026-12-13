@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Clip, api, fmtDur } from "../lib/api";
+import { Clip, Job, api, fmtDur, fmtEta } from "../lib/api";
 import { Embed } from "./Embed";
 import { MusicPicker } from "./MusicPicker";
 
@@ -39,6 +39,26 @@ function SegmentCard({ clip, reload, onGenerated }: { clip: Clip; reload: () => 
     finally { setBusy(false); }
   };
   const approved = clip.status === "approved";
+  const [job, setJob] = useState<Job | null>(null);
+
+  // Hosted mode queues the render; poll until it finishes, then move on to Review.
+  const generate = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const r = await api<{ queued?: boolean; job?: Job }>(`/clips/${clip.id}/generate`, "POST");
+      if (!r.queued || !r.job) { onGenerated(); return; }
+      let j: Job = r.job;
+      setJob(j);
+      while (j.status === "queued" || j.status === "running") {
+        await new Promise((res) => setTimeout(res, 4000));
+        j = await api<Job>(`/jobs/${j.id}`);
+        setJob(j);
+      }
+      if (j.status === "error") throw new Error(j.error ?? "Generation failed");
+      onGenerated();
+    } catch (e) { setMsg((e as Error).message); setJob(null); }
+    finally { setBusy(false); }
+  };
 
   return (
     <div className="card slim" style={{ display: "block" }}>
@@ -63,12 +83,13 @@ function SegmentCard({ clip, reload, onGenerated }: { clip: Clip; reload: () => 
         <>
           <MusicPicker clip={clip} onChange={reload} />
           <div className="actions">
-            <button className="primary" disabled={busy} onClick={() => run(() => api(`/clips/${clip.id}/generate`, "POST"), onGenerated)}>
-              {busy ? "Generating (reads video, channel brand, music)…" : "Generate Short"}</button>
+            <button className="primary" disabled={busy} onClick={generate}>
+              {busy ? (job?.status === "queued" ? `Queued #${job.position}…` : "Generating (reads video, channel brand, music)…") : "Generate Short"}</button>
             <button className="danger" disabled={busy} onClick={() => run(() => api(`/clips/${clip.id}/reject`, "POST"))}>Reject</button>
           </div>
         </>
       )}
+      {job?.status === "queued" && <p className="meta">Waiting in the queue: #{job.position}, {fmtEta(job.eta_seconds)}. Higher plans are served first.</p>}
       {msg && <p className="err">{msg}</p>}
       {watch && <Embed id={clip.youtube_id} start={clip.start_sec} end={clip.end_sec} title={clip.source_title} onClose={() => setWatch(false)} />}
     </div>

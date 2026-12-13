@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="dashboard/public/clipd-logo.png" alt="Clip'd" width="420">
+</p>
+
 # Clip'd
 
 Search a topic, pick source videos, let Clip'd find the most replayed / most viral segments, then generate
@@ -13,8 +17,8 @@ Flow: **Discover** (topics/keywords → channels + videos, in-app embed viewer) 
 | YouTube keys | **You supply your own** (Settings tab) | The service's keys (server env) |
 | Limits | None | Plan quotas (below) |
 
-Hosted plans (rolling windows): Free 1 video / month · Pro $0.99/mo, 1 / week · Premium $4.99/mo, 4 / week ·
-Platinum $9.99/mo, 7 / week. Every paid plan starts with a 30-day free trial (one per account).
+Hosted plans (rolling windows): Free 1 video / month · Pro $2.99/mo, 2 / week · Premium $7.99/mo, 6 / week ·
+Platinum $14.99/mo, 12 / week. Every paid plan starts with a 30-day free trial (one per account).
 Regenerating a clip you already counted is free.
 
 ## Hosted setup: accounts, Stripe, search limits

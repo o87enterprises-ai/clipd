@@ -46,7 +46,7 @@ def user(db, email="a@b.co", plan="free", **kw):
 
 def test_plan_table():
     assert {k: (v["limit"], v["window_days"], v["price"]) for k, v in plans.PLANS.items()} == {
-        "free": (1, 30, 0), "pro": (1, 7, 0.99), "premium": (4, 7, 4.99), "platinum": (7, 7, 9.99)}
+        "free": (1, 30, 0), "pro": (2, 7, 2.99), "premium": (6, 7, 7.99), "platinum": (12, 7, 14.99)}
     assert plans.TRIAL_DAYS == 30
 
 
@@ -274,7 +274,7 @@ def test_protected_routes_need_login(client):
     assert client.get("/admin/users").status_code == 401
     cfg = client.get("/config").json()  # public
     assert cfg["authenticated"] is False and cfg["usage"] is None and cfg["billing"] is True
-    assert cfg["plans"]["premium"]["limit"] == 4 and cfg["trial_days"] == 30
+    assert cfg["plans"]["premium"]["limit"] == 6 and cfg["trial_days"] == 30
 
 
 def test_forged_token_rejected(client):
@@ -290,7 +290,7 @@ def test_admin_grants_comped_platinum(client, db):
     assert r.status_code == 200 and r.json()["plan"] == "platinum" and r.json()["comped"] is True
     assert len(client.get("/admin/users", headers=bearer(tok_admin)).json()) == 2
     cfg = client.get("/config", headers=bearer(tok_friend)).json()
-    assert cfg["usage"]["limit"] == 7 and cfg["account"]["comped"] is True
+    assert cfg["usage"]["limit"] == 12 and cfg["account"]["comped"] is True
 
 
 def sign(payload: bytes, secret="whsec_test", ts=None):

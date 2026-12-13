@@ -91,7 +91,6 @@ input[type=color] { padding: 0; height: 32px; } input[type=range] { padding: 0; 
 .l3-card { position: relative; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); will-change: transform; }
 .l3-card .plate { position: absolute; inset: 8% 6%; border-radius: 40%; background: radial-gradient(closest-side, rgba(255,0,51,.55), transparent 75%); filter: blur(46px); transform: translateZ(-60px); }
 .l3-img { position: relative; display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect;
   transform: translate3d(var(--px, 0), var(--py, 0), 50px); filter: drop-shadow(0 28px 30px rgba(0,0,0,.55)); }
 .l3-glare { position: absolute; inset: 0; pointer-events: none; transform: translateZ(70px); mix-blend-mode: soft-light;
   background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.55), transparent 42%);
@@ -100,3 +99,29 @@ input[type=color] { padding: 0; height: 32px; } input[type=range] { padding: 0; 
 .plancard .price { font-size: 20px; font-weight: 700; color: var(--txt); margin-bottom: 6px; }
 .auth { max-width: 420px; }
 .plan .actions { margin-top: 8px; }
+
+/* admin meter */
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.meter { height: 8px; border-radius: 6px; background: var(--s3); overflow: hidden; margin: 8px 0; }
+.meter .fill { height: 100%; background: #3ea6ff; transition: width .4s; }
+.meter .fill.warn { background: #f1b434; } .meter .fill.bad { background: #ff4e45; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl td, .tbl th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.tbl td:last-child { text-align: right; }
+
+/* Top nav + account drawer */
+.topbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: rgba(15,15,15,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.navbrand { display: flex; align-items: center; } .navbrand img { height: 34px; width: auto; display: block; }
+.brand-img { height: 40px; width: auto; display: block; }
+.navwho { color: var(--mut); font-size: 13px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navbtn { padding: 6px 14px; }
+.burger { font-size: 18px; line-height: 1; padding: 6px 12px; }
+.scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: min(320px, 88vw); background: var(--s1); border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; transform: translateX(105%); transition: transform .2s ease; }
+.drawer.open { transform: none; }
+.drawerhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; word-break: break-all; }
+.drawerlbl { margin: 12px 4px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--mut); }
+.drawerlink { text-align: left; border-radius: 8px; background: transparent; padding: 10px 12px; }
+.drawerlink:hover:not(:disabled), .drawerlink.on { background: var(--s3); }
+.drawerlink.out { margin-top: auto; color: #f88; box-shadow: inset 0 0 0 1px #a33; text-align: center; }
+html { scroll-behavior: smooth; scroll-padding-top: 56px; }

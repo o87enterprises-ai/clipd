@@ -47,7 +47,7 @@ def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 6,
     words = transcript.get("words", [])
     if not words:
         return []
-    client = OpenAI(api_key=settings.openai_api_key)
+    client = OpenAI(api_key=settings.openai_api_key, base_url=settings.llm_base_url or None)
 
     chunks, current, chunk_start = [], [], words[0]["start"]
     for w in words:
@@ -63,7 +63,7 @@ def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 6,
         lo, hi = chunk[0]["start"], chunk[-1]["end"]
         try:
             resp = client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=settings.llm_model,
                 messages=[{"role": "user", "content": CLIP_PROMPT + _render(chunk)}],
                 temperature=0.2, response_format={"type": "json_object"},
             )
