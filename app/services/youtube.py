@@ -97,6 +97,39 @@ def download_video(youtube_id: str, output_dir: str) -> str:
     return os.path.join(output_dir, f"{youtube_id}.mp4")
 
 
+def download_audio(youtube_id: str, output_dir: str) -> str:
+    """Audio only (hosted analysis): enough for the transcript, a tiny fraction of the video's size."""
+    import yt_dlp
+
+    os.makedirs(output_dir, exist_ok=True)
+    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(output_dir, f"{youtube_id}.audio.%(ext)s"),
+            "quiet": True, "no_warnings": True}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f"https://www.youtube.com/watch?v={youtube_id}", download=True)
+        return ydl.prepare_filename(info)
+
+
+def download_section(youtube_id: str, output_dir: str, start: float, end: float, pad: float = 2.0) -> tuple[str, float]:
+    """Download only [start-pad, end+pad] of the video at up to 1080p.
+
+    Returns (path, offset): the file's t=0 is `offset` seconds into the original video.
+    """
+    import yt_dlp
+    from yt_dlp.utils import download_range_func
+
+    os.makedirs(output_dir, exist_ok=True)
+    offset = max(0.0, start - pad)
+    out = os.path.join(output_dir, f"{youtube_id}.{int(offset)}-{int(end + pad)}.mp4")
+    opts = {
+        "format": "bestvideo[height<=1080]+bestaudio/best", "outtmpl": out, "merge_output_format": "mp4",
+        "download_ranges": download_range_func(None, [(offset, end + pad)]),
+        "force_keyframes_at_cuts": True, "quiet": True, "no_warnings": True, "overwrites": True,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([f"https://www.youtube.com/watch?v={youtube_id}"])
+    return out, offset
+
+
 def replay_heatmap(youtube_id: str) -> list[dict]:
     """'Most replayed' curve via yt-dlp (not part of the official API; may be empty)."""
     import yt_dlp

@@ -100,3 +100,12 @@ input[type=color] { padding: 0; height: 32px; } input[type=range] { padding: 0; 
 .plancard .price { font-size: 20px; font-weight: 700; color: var(--txt); margin-bottom: 6px; }
 .auth { max-width: 420px; }
 .plan .actions { margin-top: 8px; }
+
+/* admin meter */
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.meter { height: 8px; border-radius: 6px; background: var(--s3); overflow: hidden; margin: 8px 0; }
+.meter .fill { height: 100%; background: #3ea6ff; transition: width .4s; }
+.meter .fill.warn { background: #f1b434; } .meter .fill.bad { background: #ff4e45; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl td, .tbl th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.tbl td:last-child { text-align: right; }

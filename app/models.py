@@ -26,6 +26,7 @@ class SourceVideo(Base):
     status = Column(String(16), default="selected")
     error = Column(Text, nullable=True)
     heatmap = Column(JSON, nullable=True)  # "most replayed" data when available
+    transcript = Column(JSON, nullable=True)  # kept in the DB: hosted disks are wiped between runs
     clips = relationship("Clip", back_populates="source")
 
     def to_dict(self):
@@ -119,6 +120,24 @@ class Account(Base):
     stripe_subscription_id = Column(String(64), nullable=True)
     plan_status = Column(String(24), nullable=True)  # trialing | active | past_due | canceled
     trial_end = Column(DateTime, nullable=True)
+
+
+class Job(Base):
+    """Hosted work queue: analyze a video or generate a Short. Higher plans are served first."""
+    __tablename__ = "jobs"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id = Column(String(64), index=True)
+    kind = Column(String(12))                      # analyze | generate
+    ref = Column(String(40))                       # youtube_id or clip_id
+    payload = Column(JSON, nullable=True)
+    priority = Column(Integer, default=0)          # plan tier at enqueue time
+    status = Column(String(10), default="queued", index=True)  # queued | running | done | error
+    error = Column(Text, nullable=True)
+    est_seconds = Column(Integer, default=60)
+    seconds = Column(Float, default=0.0)           # wall time actually used (the metered cost)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
 
 
 class SearchCache(Base):

@@ -4,8 +4,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from googleapiclient.errors import HttpError
 from pydantic import BaseModel
 
+from app.config import settings
 from app.db import SessionLocal
 from app.models import Account, SourceVideo
+from app.services import queue
 from app.services.auth import current_account
 from app.services.keys import MissingKeyError
 from app.services.search_guard import cached_search, start_request
@@ -90,17 +92,26 @@ def list_sources():
 
 
 @router.post("/sources/{source_id}/analyze")
-def analyze(source_id: str, background: BackgroundTasks):
-    """Find the most viral segments (replay heatmap + transcript scoring)."""
+def analyze(source_id: str, background: BackgroundTasks, acct: Account = Depends(current_account)):
+    """Find the most viral segments (replay heatmap + transcript scoring).
+
+    Self-host runs it in the background. Hosted adds it to the priority queue, which has hard
+    per-plan limits on video length, analyses per month and processing time.
+    """
     db = SessionLocal()
     try:
         s = db.get(SourceVideo, UUID(source_id))
         if not s:
             raise HTTPException(404, "Source not found")
-        if s.status == "analyzing":
+        if s.status in ("analyzing", "queued"):
             raise HTTPException(409, "Already analyzing")
-        s.status, s.error = "analyzing", None
         yid = s.youtube_id
+        if settings.clipd_mode == "hosted":
+            job = queue.enqueue(db, acct, "analyze", yid, duration_sec=s.duration_sec)
+            s.status, s.error = "queued", None
+            db.commit()
+            return {"status": "queued", "job": job}
+        s.status, s.error = "analyzing", None
         db.commit()
     finally:
         db.close()

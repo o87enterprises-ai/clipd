@@ -1,21 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Source, api, fmtDur, fmtNum } from "../lib/api";
+import { Job, Source, api, fmtDur, fmtEta, fmtNum } from "../lib/api";
 import { Embed } from "./Embed";
 
 export function Sources({ onAnalyzed }: { onAnalyzed: () => void }) {
   const [sources, setSources] = useState<Source[]>([]);
   const [watch, setWatch] = useState<Source | null>(null);
   const [err, setErr] = useState("");
+  const [jobs, setJobs] = useState<Record<string, Job>>({});
 
   const load = useCallback(async () => {
-    try { setSources(await api<Source[]>("/sources")); } catch (e) { setErr((e as Error).message); }
+    try {
+      setSources(await api<Source[]>("/sources"));
+      const j = await api<Job[]>("/jobs").catch(() => [] as Job[]);
+      setJobs(Object.fromEntries(j.filter((x) => x.kind === "analyze").map((x) => [x.ref, x])));
+    } catch (e) { setErr((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {  // poll while any analysis runs
-    if (!sources.some((s) => s.status === "analyzing")) return;
-    const t = setInterval(load, 3000);
+    if (!sources.some((s) => s.status === "analyzing" || s.status === "queued")) return;
+    const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, [sources, load]);
 
@@ -38,12 +43,14 @@ export function Sources({ onAnalyzed }: { onAnalyzed: () => void }) {
               <span className={"badge " + (s.status === "error" ? "bad" : s.status === "analyzed" ? "ok" : "")}>{s.status}</span>
               {s.has_heatmap && <span className="badge ok">replay data</span>}
               {s.clip_count > 0 && <span> · {s.clip_count} segment(s)</span>}</div>
+            {s.status === "queued" && jobs[s.youtube_id]?.position && (
+              <p className="meta">In the queue: #{jobs[s.youtube_id].position}, {fmtEta(jobs[s.youtube_id].eta_seconds)}. Higher plans are served first.</p>)}
             {s.error && <p className="err">{s.error}</p>}
             <div className="actions">
               <button onClick={() => setWatch(s)}>Watch</button>
-              <button className="primary" disabled={s.status === "analyzing"}
+              <button className="primary" disabled={s.status === "analyzing" || s.status === "queued"}
                 onClick={() => act(async () => { await api(`/sources/${s.id}/analyze`, "POST"); })}>
-                {s.status === "analyzing" ? "Analyzing…" : s.status === "analyzed" ? "Re-analyze" : "Find viral segments"}</button>
+                {s.status === "queued" ? "Queued…" : s.status === "analyzing" ? "Analyzing…" : s.status === "analyzed" ? "Re-analyze" : "Find viral segments"}</button>
               {s.status === "analyzed" && <button onClick={onAnalyzed}>View segments →</button>}
               <button className="danger" onClick={() => act(() => api(`/sources/${s.id}`, "DELETE"))}>Remove</button>
             </div>

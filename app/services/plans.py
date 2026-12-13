@@ -8,11 +8,21 @@ TRIAL_DAYS = 30  # every paid plan starts with a free month (applied at Stripe c
 # Rolling windows. `price` is display-only: the real price lives in Stripe.
 # `searches_per_day` caps fresh YouTube lookups (a discover request makes up to 2: videos and
 # channels); cached results are free, so a typical day is about half this many new searches.
+# Queue/compute limits protect the free hosting tier and the OpenAI bill:
+#   priority          queue rank (higher is served first)
+#   jobs_active       queued + running jobs per account at once
+#   analyses_month    video analyses per rolling 30 days (each one pays for Whisper)
+#   max_source_min    longest source video that can be analyzed
+#   compute_s_month   wall-clock seconds of server time per calendar month
 PLANS = {
-    "free": {"label": "Free", "limit": 1, "window_days": 30, "per": "month", "price": 0, "searches_per_day": 6},
-    "pro": {"label": "Pro", "limit": 1, "window_days": 7, "per": "week", "price": 0.99, "searches_per_day": 10},
-    "premium": {"label": "Premium", "limit": 4, "window_days": 7, "per": "week", "price": 4.99, "searches_per_day": 20},
-    "platinum": {"label": "Platinum", "limit": 7, "window_days": 7, "per": "week", "price": 9.99, "searches_per_day": 40},
+    "free": {"label": "Free", "limit": 1, "window_days": 30, "per": "month", "price": 0, "searches_per_day": 6,
+             "priority": 0, "jobs_active": 1, "analyses_month": 1, "max_source_min": 30, "compute_s_month": 900},
+    "pro": {"label": "Pro", "limit": 1, "window_days": 7, "per": "week", "price": 0.99, "searches_per_day": 10,
+            "priority": 1, "jobs_active": 1, "analyses_month": 2, "max_source_min": 45, "compute_s_month": 1800},
+    "premium": {"label": "Premium", "limit": 4, "window_days": 7, "per": "week", "price": 4.99, "searches_per_day": 20,
+                "priority": 2, "jobs_active": 2, "analyses_month": 6, "max_source_min": 90, "compute_s_month": 7200},
+    "platinum": {"label": "Platinum", "limit": 7, "window_days": 7, "per": "week", "price": 9.99, "searches_per_day": 40,
+                 "priority": 3, "jobs_active": 2, "analyses_month": 12, "max_source_min": 90, "compute_s_month": 18000},
 }
 PAID = ("pro", "premium", "platinum")
 

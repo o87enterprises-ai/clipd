@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     yt_daily_unit_budget: int = 9000   # stop fresh searches past this many units a day, all accounts
     search_burst_per_minute: int = 10  # per account, cache hits included
 
+    # Hosted compute guard. Cloud Run's free tier is 180k vCPU-seconds a month; with 2 vCPUs that is
+    # 90k seconds of wall time. Stop taking jobs at about two thirds, leaving room for web requests.
+    monthly_compute_budget_s: int = 60000
+    max_account_budget_share: float = 0.25  # no single account may use more than this share
+    max_parallel_jobs: int = 1
+    queue_aging_minutes: int = 30           # a waiting job gains one tier of priority per this long
+    stale_job_minutes: int = 25             # a "running" job older than this is marked failed
+    cron_secret: str = ""                   # shared secret for POST /internal/tick (Cloud Scheduler)
+
     # Stripe (create prices with `python -m scripts.stripe_setup`).
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
