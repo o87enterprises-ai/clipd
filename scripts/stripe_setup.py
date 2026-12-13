@@ -27,7 +27,7 @@ def main():
     if not stripe.api_key:
         sys.exit("Set STRIPE_SECRET_KEY in your environment first")
     for plan, cents in PRICES.items():
-        key = f"clipd_{plan}_monthly"
+        key = f"clipd_{plan}_monthly_v2"  # v2 = Dec 2026 repricing (Stripe prices are immutable)
         found = stripe.Price.list(lookup_keys=[key], active=True, limit=1)["data"]
         if found:
             price = found[0]

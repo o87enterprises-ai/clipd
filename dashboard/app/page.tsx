@@ -94,7 +94,7 @@ export default function Page() {
         </>
       )}
     </main>
-    <Plans />
+    <Plans signedIn={!!config?.authenticated} onPick={(id) => { if (config?.authenticated && id !== "free") goTab("settings"); else if (!config?.authenticated) goTab("discover"); }} />
     <footer className="foot">Clip&apos;d · Attribution is not a license: only reuse what you have rights to.</footer>
     </>
   );

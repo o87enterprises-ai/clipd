@@ -269,7 +269,17 @@ def test_admin_metrics(client, db):
     assert client.get("/admin/metrics", headers=bearer(p1)).status_code == 403
     m = client.get("/admin/metrics", headers=bearer(admin)).json()
     inc = m["income"]
-    assert inc["mrr_gross"] == 5.98 and inc["pending_after_trials"] == 9.99
-    assert inc["stripe_fees_est"] == round(4.99 * 0.029 + 0.30 + 0.99 * 0.029 + 0.30, 2)
+    assert inc["mrr_gross"] == 10.98 and inc["pending_after_trials"] == 14.99
+    assert inc["stripe_fees_est"] == round(7.99 * 0.029 + 0.30 + 2.99 * 0.029 + 0.30, 2)
     assert m["by_plan"]["platinum"]["comped"] == 1 and m["by_plan"]["platinum"]["trialing"] == 1
     assert m["compute"]["budget_seconds"] == settings.monthly_compute_budget_s and m["accounts"] == 4
+
+
+def test_trial_gets_one_analysis(db):
+    a = user(db, "trial@x.io", "premium")
+    a.plan_status = "trialing"
+    db.commit()
+    queue.enqueue(db, a, "analyze", "v1", duration_sec=600)
+    with pytest.raises(HTTPException) as e:
+        queue.enqueue(db, a, "analyze", "v2", duration_sec=600)
+    assert e.value.status_code == 429 and e.value.detail["code"] in ("trial_limit", "queue_limit")

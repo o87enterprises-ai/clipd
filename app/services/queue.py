@@ -12,7 +12,7 @@ from sqlalchemy import func, update
 
 from app.config import settings
 from app.models import Account, Clip, Job, SourceVideo
-from app.services.plans import PLANS
+from app.services.plans import PLANS, TRIAL_ANALYSES
 
 EST = {"analyze": 420, "generate": 120}  # seconds reserved per job type until it finishes and is measured
 ACTIVE = ("queued", "running")
@@ -91,6 +91,8 @@ def enqueue(db, acct: Account, kind: str, ref: str, payload: dict | None = None,
         since = datetime.utcnow() - timedelta(days=30)
         n = db.query(Job).filter(Job.account_id == acct.id, Job.kind == "analyze", Job.created_at >= since,
                                  Job.status != "error").count()
+        if acct.plan_status == "trialing" and not acct.comped and n >= TRIAL_ANALYSES:
+            _refuse(429, "trial_limit", f"Your free trial includes {TRIAL_ANALYSES} video analysis. More unlock when the trial ends.", 86400)
         if n >= plan["analyses_month"]:
             _refuse(429, "analyses_limit", f"{plan['label']} includes {plan['analyses_month']} video "
                     f"analys{'es' if plan['analyses_month'] > 1 else 'is'} per month.", 86400)

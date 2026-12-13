@@ -22,7 +22,7 @@ export function NavBar({ email, isAdmin, items, current, canBack, onBack, onGo, 
 
   return (
     <>
-      <header className="nav">
+      <header className="topbar">
         <button className="navbtn" onClick={onBack} disabled={!canBack} aria-label="Back">← Back</button>
         <a className="navbrand" href="#top">Clip&apos;d</a>
         <span style={{ flex: 1 }} />

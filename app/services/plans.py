@@ -4,6 +4,7 @@ from app.config import settings
 from app.models import Account, UsageEvent
 
 TRIAL_DAYS = 30  # every paid plan starts with a free month (applied at Stripe checkout)
+TRIAL_ANALYSES = 1  # the free month is a taste, not a free ride: transcription costs real money
 
 # Rolling windows. `price` is display-only: the real price lives in Stripe.
 # `searches_per_day` caps fresh YouTube lookups (a discover request makes up to 2: videos and
@@ -17,12 +18,12 @@ TRIAL_DAYS = 30  # every paid plan starts with a free month (applied at Stripe c
 PLANS = {
     "free": {"label": "Free", "limit": 1, "window_days": 30, "per": "month", "price": 0, "searches_per_day": 6,
              "priority": 0, "jobs_active": 1, "analyses_month": 1, "max_source_min": 30, "compute_s_month": 900},
-    "pro": {"label": "Pro", "limit": 1, "window_days": 7, "per": "week", "price": 0.99, "searches_per_day": 10,
-            "priority": 1, "jobs_active": 1, "analyses_month": 2, "max_source_min": 45, "compute_s_month": 1800},
-    "premium": {"label": "Premium", "limit": 4, "window_days": 7, "per": "week", "price": 4.99, "searches_per_day": 20,
-                "priority": 2, "jobs_active": 2, "analyses_month": 6, "max_source_min": 90, "compute_s_month": 7200},
-    "platinum": {"label": "Platinum", "limit": 7, "window_days": 7, "per": "week", "price": 9.99, "searches_per_day": 40,
-                 "priority": 3, "jobs_active": 2, "analyses_month": 12, "max_source_min": 90, "compute_s_month": 18000},
+    "pro": {"label": "Pro", "limit": 2, "window_days": 7, "per": "week", "price": 2.99, "searches_per_day": 10,
+            "priority": 1, "jobs_active": 1, "analyses_month": 3, "max_source_min": 45, "compute_s_month": 3000},
+    "premium": {"label": "Premium", "limit": 6, "window_days": 7, "per": "week", "price": 7.99, "searches_per_day": 20,
+                "priority": 2, "jobs_active": 2, "analyses_month": 8, "max_source_min": 90, "compute_s_month": 8000},
+    "platinum": {"label": "Platinum", "limit": 12, "window_days": 7, "per": "week", "price": 14.99, "searches_per_day": 40,
+                 "priority": 3, "jobs_active": 2, "analyses_month": 16, "max_source_min": 90, "compute_s_month": 15000},
 }
 PAID = ("pro", "premium", "platinum")
 
