@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Logo3D } from "./Logo3D";
+import { SiteNav } from "./SiteNav";
 
 const PLANS = [
   { id: "free", label: "Free", price: "$0", quota: "1 video", per: "per month", note: "Try the full flow", popular: false },
@@ -7,47 +9,44 @@ const PLANS = [
   { id: "platinum", label: "Platinum", price: "$14.99/mo", quota: "12 videos", per: "per week", note: "Built for daily posting", popular: false },
 ];
 
-const FEATURES = [
-  ["◎", "Discover", "Search topics, surface channels and videos, preview in-app.", "Explore sources"],
-  ["▲", "Viral segments", "Replay heatmap plus AI scoring picks the moments worth clipping.", "See segments"],
-  ["◆", "Brand identity", "Your colors, logo and captions on every Short.", "Brand kit"],
-  ["♪", "Music and credits", "Blend backing tracks, auto-credit every creator before you post.", "Review and post"],
-] as const;
+const STEPS = [
+  ["1", "Discover", "Search a topic, surface channels and videos, preview in-app."],
+  ["2", "Pick segments", "Replay heatmap plus AI scoring finds the moments worth clipping."],
+  ["3", "Brand & music", "Your colors, logo and captions on every Short, with backing music."],
+  ["4", "Credit & post", "Creator credit is added automatically, then post to YouTube Shorts."],
+];
 
-export function Hero({ go }: { go: (id: string) => void }) {
+export function Hero() {
   return (
     <>
       <div className="topstrip"><span>TURN LONG VIDEOS INTO SHORTS. CREDIT EVERY CREATOR.</span><span>OPEN SOURCE · BRING YOUR OWN KEY</span></div>
-      <nav className="nav">
-        <a className="nav-logo" href="#top" aria-label="Clip'd home">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="brand-img" src="/clipd-logo-sm.png" alt="Clip'd" width={283} height={140} /></a>
-        <span className="nav-links">
-          <a href="#how">How it works</a><a href="#app" onClick={() => go("discover")}>Workspace</a><a href="#plans">Plans</a>
-        </span>
-      </nav>
+      <SiteNav />
       <header className="hero">
         <p className="eyebrow">FIND. CLIP. CREDIT. POST.</p>
         <h1 className="sr-only">Clip&apos;d</h1>
         <Logo3D />
+        <p className="lede">Turn long videos into branded YouTube Shorts in minutes. Clip&apos;d finds the most replayed moments, adds captions and music, and credits the creator.</p>
         <div className="hero-foot">
           <div className="cta">
-            <a className="btn primary" href="#app" onClick={() => go("discover")}>Start clipping</a>
-            <a className="btn" href="#plans">See plans ▸</a>
+            <Link className="btn primary" href="/signup/">Get started free</Link>
+            <Link className="btn" href="/signin/">Sign in</Link>
           </div>
           <p className="tag">Loyalty to the story.<br />Credit to the creator.<br />Reach for the algorithm.</p>
         </div>
+        <div className="hero-stats"><span><b>4 steps</b>search to posted</span><span><b>Free</b>to start</span><span><b>Open source</b>self-host anytime</span></div>
       </header>
       <section id="how" className="features">
-        {FEATURES.map(([icon, title, body, link]) => (
-          <a key={title} className="feat" href="#app">
-            <span className="ficon">{icon}</span><b>{title}</b><span>{body}</span><em>{link} →</em>
-          </a>
+        {STEPS.map(([n, title, body]) => (
+          <div key={title} className="feat">
+            <span className="ficon">{n}</span><b>{title}</b><span>{body}</span>
+          </div>
         ))}
       </section>
     </>
   );
 }
 
-export function Plans({ onPick, signedIn }: { onPick: (id: string) => void; signedIn: boolean }) {
+export function Plans() {
   return (
     <section id="plans" className="plans-sec">
       <div className="sec-head"><h2>Choose your plan</h2><span>Every paid plan starts with a 30-day free trial. Self-hosting is always free with your own YouTube key.</span></div>
@@ -60,11 +59,45 @@ export function Plans({ onPick, signedIn }: { onPick: (id: string) => void; sign
             <div className="quota">{p.quota}</div>
             <div className="per">{p.per}</div>
             <p>{p.note}</p>
-            <a className={"btn" + (p.popular ? " primary" : "")} href="#app" onClick={() => onPick(p.id)}>
-              {p.id === "free" ? (signedIn ? "Current free plan" : "Start free") : signedIn ? "Choose " + p.label : "Sign up to start trial"}</a>
+            <Link className={"btn" + (p.popular ? " primary" : "")} href="/signup/">
+              {p.id === "free" ? "Start free" : "Start free trial"}</Link>
           </div>
         ))}
       </div>
     </section>
   );
 }
+
+const FAQ = [
+  ["Do I need a YouTube API key?", "Not on the hosted plans. Self-hosting is free: bring your own YouTube Data API key."],
+  ["How does creator credit work?", "Every Short gets the source channel and link added to its description automatically."],
+  ["Can I cancel the free trial?", "Yes, anytime from Settings & billing before the 30 days end."],
+  ["Who owns the clips?", "Attribution is not a license. Only reuse videos you have the rights to."],
+];
+
+export function Faq() {
+  return (
+    <section id="faq" className="faq">
+      <div className="sec-head"><h2>Questions</h2></div>
+      {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+    </section>
+  );
+}
+
+export function CtaBand() {
+  return (
+    <section className="cta-band">
+      <h2>Your next Short is one search away.</h2>
+      <p>Create a free account and make your first clip in minutes.</p>
+      <div className="cta">
+        <Link className="btn primary" href="/signup/">Create free account</Link>
+        <Link className="btn" href="/signin/">Sign in</Link>
+      </div>
+    </section>
+  );
+}
+
+export function Footer() {
+  return <footer className="foot">Clip&apos;d · Attribution is not a license: only reuse what you have rights to.</footer>;
+}
+
