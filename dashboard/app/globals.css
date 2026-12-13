@@ -109,3 +109,19 @@ input[type=color] { padding: 0; height: 32px; } input[type=range] { padding: 0; 
 .tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tbl td, .tbl th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 .tbl td:last-child { text-align: right; }
+
+/* Top nav + account drawer */
+.nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: rgba(15,15,15,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.navbrand { font-weight: 800; color: var(--txt); text-decoration: none; letter-spacing: .3px; }
+.navwho { color: var(--mut); font-size: 13px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navbtn { padding: 6px 14px; }
+.burger { font-size: 18px; line-height: 1; padding: 6px 12px; }
+.scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: min(320px, 88vw); background: var(--s1); border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; transform: translateX(105%); transition: transform .2s ease; }
+.drawer.open { transform: none; }
+.drawerhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; word-break: break-all; }
+.drawerlbl { margin: 12px 4px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--mut); }
+.drawerlink { text-align: left; border-radius: 8px; background: transparent; padding: 10px 12px; }
+.drawerlink:hover:not(:disabled), .drawerlink.on { background: var(--s3); }
+.drawerlink.out { margin-top: auto; color: #f88; box-shadow: inset 0 0 0 1px #a33; text-align: center; }
+html { scroll-behavior: smooth; scroll-padding-top: 56px; }

@@ -5,6 +5,7 @@ import { AuthPanel } from "../components/Account";
 import { Admin } from "../components/Admin";
 import { Discover } from "../components/Discover";
 import { Hero, Plans } from "../components/Landing";
+import { NavBar } from "../components/NavBar";
 import { Review } from "../components/Review";
 import { Segments } from "../components/Segments";
 import { Settings } from "../components/Settings";
@@ -22,6 +23,7 @@ export default function Page() {
   const [config, setConfig] = useState<Config | null>(null);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
+  const [history, setHistory] = useState<Tab[]>([]);
 
   const loadConfig = useCallback(async () => {
     try { setConfig(await api<Config>("/config")); setOffline(false); } catch { setOffline(true); }
@@ -43,11 +45,25 @@ export default function Page() {
 
   const hosted = config?.mode === "hosted";
   const locked = hosted && !config?.authenticated;
-  const signOut = () => { setToken(null); loadConfig(); };
+  const signOut = () => { setToken(null); setHistory([]); setTab("discover"); loadConfig(); window.scrollTo({ top: 0 }); };
+  const visibleTabs = TABS.filter(([id]) => id !== "admin" || (hosted && config?.account?.is_admin));
+  const goTab = (id: string) => {
+    if (id === tab) return;
+    setHistory((h) => [...h.slice(-19), tab]);
+    setTab(id as Tab);
+  };
+  const back = () => {
+    if (history.length) { setTab(history[history.length - 1]); setHistory(history.slice(0, -1)); window.location.hash = "app"; }
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <>
-    <Hero go={(id) => setTab(id as Tab)} />
+    <div id="top" />
+    <NavBar email={config?.account?.email} isAdmin={config?.account?.is_admin}
+      items={visibleTabs.map(([id, label]) => ({ id, label }))} current={tab}
+      canBack={history.length > 0} onBack={back} onGo={goTab} onSignOut={signOut} />
+    <Hero go={(id) => goTab(id)} />
     <main id="app">
       <div className="row" style={{ alignItems: "center" }}>
         <h2 style={{ flex: 1 }}>Workspace</h2>
@@ -55,21 +71,22 @@ export default function Page() {
         {config?.dry_run && <span className="badge bad">dry run: nothing is uploaded</span>}
         {config?.account && <span className="meta">{config.account.email}{config.account.is_admin ? " · admin" : ""}{" "}
           <button onClick={signOut}>Sign out</button></span>}
+        {history.length > 0 && <button onClick={back}>← Back</button>}
       </div>
       {offline && <p className="err">Can&apos;t reach the API. Is it running?</p>}
       {notice && <div className="panel ok">{notice}</div>}
       {locked ? <AuthPanel config={config} onAuthed={loadConfig} /> : (
         <>
           <div className="tabs">
-            {TABS.filter(([id]) => id !== "admin" || (hosted && config?.account?.is_admin)).map(([id, label]) => <button key={id} className={id === tab ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
+            {visibleTabs.map(([id, label]) => <button key={id} className={id === tab ? "active" : ""} onClick={() => goTab(id)}>{label}</button>)}
           </div>
           {config?.needs_key && tab !== "settings" && (
             <div className="panel warn">Self-hosted mode: add your own YouTube Data API key to search.{" "}
-              <button className="primary" onClick={() => setTab("settings")}>Add key</button></div>
+              <button className="primary" onClick={() => goTab("settings")}>Add key</button></div>
           )}
-          {tab === "discover" && <Discover onSelected={() => setTab("sources")} onNeedKey={() => loadConfig()} />}
-          {tab === "sources" && <Sources onAnalyzed={() => setTab("segments")} />}
-          {tab === "segments" && <Segments onGenerated={() => { loadConfig(); setTab("review"); }} />}
+          {tab === "discover" && <Discover onSelected={() => goTab("sources")} onNeedKey={() => loadConfig()} />}
+          {tab === "sources" && <Sources onAnalyzed={() => goTab("segments")} />}
+          {tab === "segments" && <Segments onGenerated={() => { loadConfig(); goTab("review"); }} />}
           {tab === "review" && <Review status="generated" />}
           {tab === "published" && <Review status="uploaded" />}
           {tab === "settings" && <Settings config={config} reloadConfig={loadConfig} />}
