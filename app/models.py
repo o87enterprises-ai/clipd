@@ -166,3 +166,15 @@ class UsageEvent(Base):
     account_id = Column(String(64), index=True)
     clip_id = Column(String(36), unique=True)
     ts = Column(DateTime, default=datetime.utcnow)
+
+
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code_hash = Column(String(64), unique=True, nullable=False)  # sha256 of the lowercased code
+    plan = Column(String(16), default="platinum")
+    max_uses = Column(Integer, default=1)
+    uses = Column(Integer, default=0)
+    expires_at = Column(DateTime, nullable=True)
+    note = Column(String(120), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)

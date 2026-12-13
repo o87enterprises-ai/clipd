@@ -5,7 +5,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import Account
 from app.routers.auth import public
-from app.services import billing, keys, plans
+from app.services import billing, keys, plans, promo
 from app.services.auth import current_account, optional_account
 
 router = APIRouter(tags=["account"])
@@ -65,5 +65,22 @@ def set_plan(body: PlanBody, acct: Account = Depends(current_account)):
         plans.get_account(db, acct.id).plan = body.plan
         db.commit()
         return plans.usage_info(db, acct.id)
+    finally:
+        db.close()
+
+
+class PromoBody(BaseModel):
+    code: str
+
+
+@router.post("/account/promo")
+def redeem_promo(body: PromoBody, acct: Account = Depends(current_account)):
+    """Hosted: redeem a promo code for a complimentary plan."""
+    if settings.clipd_mode != "hosted":
+        raise HTTPException(404, "Promo codes only exist on hosted instances")
+    db = SessionLocal()
+    try:
+        p = promo.redeem(db, db.get(Account, acct.id), body.code)
+        return {"plan": p.plan, "label": plans.PLANS[p.plan]["label"]}
     finally:
         db.close()

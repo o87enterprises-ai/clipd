@@ -7,13 +7,14 @@ export function AuthPanel({ config, onAuthed }: { config: Config | null; onAuthe
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [promo, setPromo] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
     try {
-      const r = await api<{ token: string }>(`/auth/${mode}`, "POST", { email, password });
+      const r = await api<{ token: string }>(`/auth/${mode}`, "POST", mode === "register" ? { email, password, promo } : { email, password });
       setToken(r.token); onAuthed();
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
@@ -26,6 +27,10 @@ export function AuthPanel({ config, onAuthed }: { config: Config | null; onAuthe
       <label>Password{mode === "register" && " (10+ characters)"}</label>
       <input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password}
         onChange={(e) => setPassword(e.target.value)} minLength={mode === "register" ? 10 : undefined} required />
+      {mode === "register" && <>
+        <label>Promo code (optional)</label>
+        <input type="text" autoComplete="off" value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="Have a code? Enter it here" />
+      </>}
       {err && <p className="err">{err}</p>}
       <div className="actions">
         <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Sign in" : "Sign up free"}</button>
@@ -44,6 +49,15 @@ const price = (p: number) => (p === 0 ? "$0" : `$${p.toFixed(2)}/mo`);
 export function Billing({ config, account, reloadConfig }: { config: Config; account: Account | null; reloadConfig: () => void }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
+  const [code, setCode] = useState("");
+  const [promoMsg, setPromoMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const redeem = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy("promo"); setPromoMsg(null);
+    try {
+      const r = await api<{ label: string }>("/account/promo", "POST", { code });
+      setPromoMsg({ ok: true, text: `Done! You now have the complimentary ${r.label} plan.` }); setCode(""); reloadConfig();
+    } catch (x) { setPromoMsg({ ok: false, text: (x as Error).message }); } finally { setBusy(""); }
+  };
   const go = async (path: string, body?: unknown, key = path) => {
     setBusy(key); setMsg("");
     try { window.location.href = (await api<{ url: string }>(path, "POST", body)).url; }
@@ -73,6 +87,13 @@ export function Billing({ config, account, reloadConfig }: { config: Config; acc
           </div>
         ))}
       </div>
+      {!account?.comped && (
+        <form className="actions" onSubmit={redeem} style={{ marginTop: 12 }}>
+          <input type="text" autoComplete="off" placeholder="Promo code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 220 }} />
+          <button disabled={!!busy || !code.trim()}>{busy === "promo" ? "…" : "Redeem"}</button>
+          {promoMsg && <span className={promoMsg.ok ? "ok" : "err"}>{promoMsg.text}</span>}
+        </form>
+      )}
       <div className="actions">
         {account?.has_billing && !account.comped && <button disabled={!!busy} onClick={() => go("/billing/portal")}>Manage billing</button>}
         {!config.billing && !account?.comped && <span className="meta">Billing isn&apos;t switched on for this server yet.</span>}

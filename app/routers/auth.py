@@ -8,6 +8,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import Account
 from app.services import auth as svc
+from app.services import promo
 from app.services.auth import current_account
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -17,6 +18,7 @@ _FAILS: dict[str, list[float]] = defaultdict(list)  # per-email login failures (
 class Creds(BaseModel):
     email: str
     password: str
+    promo: str = ""  # optional promo code, honoured at sign-up
 
 
 def public(a: Account) -> dict:
@@ -44,7 +46,11 @@ def register(body: Creds):
     try:
         if db.query(Account).filter_by(email=email).first():
             raise HTTPException(409, "That email is already registered")
+        if body.promo.strip():
+            promo.check(db, body.promo, "reg:" + email)  # reject a bad code before creating the account
         a = svc.create_user(db, email, body.password)
+        if body.promo.strip():
+            promo.redeem(db, a, body.promo)
         return {"token": svc.make_token(a.id), "account": public(a)}
     finally:
         db.close()
