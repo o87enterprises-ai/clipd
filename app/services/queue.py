@@ -4,6 +4,7 @@ Cloud Run bills only while a request runs, so jobs run inside POST /internal/tic
 calls it every minute). Every job's wall time is metered; once the month's budget is spent, new
 jobs are refused rather than letting the bill start.
 """
+import logging
 import time
 from datetime import datetime, timedelta
 
@@ -13,6 +14,9 @@ from sqlalchemy import func, update
 from app.config import settings
 from app.models import Account, Clip, Job, SourceVideo
 from app.services.plans import PLANS, TRIAL_ANALYSES
+from app.services.ytdl import friendly_error
+
+log = logging.getLogger("clipd.queue")
 
 EST = {"analyze": 420, "generate": 120}  # seconds reserved per job type until it finishes and is measured
 ACTIVE = ("queued", "running")
@@ -151,7 +155,9 @@ def run_next(db) -> dict | None:
             job.status, job.error = "done", None
         except Exception as e:
             db.rollback()
-            job.status, job.error = "error", str(e)[:500]
+            log.warning("job %s (%s) failed: %s", job.id, job.kind, str(e)[:800])  # raw text stays in the logs
+            msg = e.detail if isinstance(e, HTTPException) and isinstance(e.detail, str) else friendly_error(e)
+            job.status, job.error = "error", msg[:500]
             _fail_side_effects(db, job)
         job.seconds, job.finished_at = time.monotonic() - t0, datetime.utcnow()
         db.commit()

@@ -1,6 +1,7 @@
 import os
 
 from app.config import settings
+from app.services import ytdl
 from app.services.youtube import search_videos
 
 MUSIC_CATEGORY = "10"
@@ -21,8 +22,7 @@ def fetch_audio(video_id: str) -> str:
     for f in os.listdir(out_dir):
         if f.startswith(video_id + "."):
             return os.path.join(out_dir, f)
-    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(out_dir, f"{video_id}.%(ext)s"),
-            "quiet": True, "no_warnings": True}
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(out_dir, f"{video_id}.%(ext)s")}
+    with yt_dlp.YoutubeDL(ytdl.base_opts(**opts)) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
         return ydl.prepare_filename(info)

@@ -177,12 +177,13 @@ def test_failed_job_records_error_and_marks_source(db, monkeypatch):
     db.commit()
 
     def boom(d, j):
-        raise RuntimeError("yt-dlp was blocked")
+        raise RuntimeError("ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies")
     monkeypatch.setattr(queue, "_execute", boom)
     queue.enqueue(db, user(db, "a@x.co", "premium"), "analyze", "vid1")
     assert queue.run_next(db)["status"] == "error"
     assert db.query(SourceVideo).one().status == "error"
-    assert "blocked" in db.query(Job).one().error
+    err = db.query(Job).one().error
+    assert "blocking our servers" in err and "--cookies" not in err  # friendly text, not the raw yt-dlp error
 
 
 def test_running_jobs_count_toward_usage(db):

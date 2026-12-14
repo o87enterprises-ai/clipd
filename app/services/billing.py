@@ -54,7 +54,7 @@ def checkout_url(db, acct: Account, plan: str) -> str:
     s = stripe.checkout.Session.create(
         mode="subscription", customer=_customer(stripe, db, acct), client_reference_id=acct.id,
         line_items=[{"price": price_ids()[plan], "quantity": 1}], subscription_data=sub_data,
-        success_url=f"{settings.app_url}/?billing=success", cancel_url=f"{settings.app_url}/?billing=cancel",
+        success_url=f"{settings.app_url}/app/?billing=success", cancel_url=f"{settings.app_url}/app/?billing=cancel",
         allow_promotion_codes=True)
     return s["url"]
 
@@ -63,7 +63,7 @@ def portal_url(db, acct: Account) -> str:
     stripe = _stripe()
     if not acct.stripe_customer_id:
         raise HTTPException(409, "No billing history yet")
-    return stripe.billing_portal.Session.create(customer=acct.stripe_customer_id, return_url=settings.app_url)["url"]
+    return stripe.billing_portal.Session.create(customer=acct.stripe_customer_id, return_url=f"{settings.app_url}/app/")["url"]
 
 
 def apply_subscription(db, sub: dict) -> Account | None:

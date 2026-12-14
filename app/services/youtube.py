@@ -5,6 +5,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 from app.config import settings
+from app.services import ytdl
 from app.services.keys import MissingKeyError, get_api_key
 
 
@@ -90,9 +91,9 @@ def download_video(youtube_id: str, output_dir: str) -> str:
     opts = {
         "format": "bestvideo[height<=1080]+bestaudio/best",
         "outtmpl": os.path.join(output_dir, f"{youtube_id}.%(ext)s"),
-        "merge_output_format": "mp4", "quiet": True, "no_warnings": True,
+        "merge_output_format": "mp4",
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with yt_dlp.YoutubeDL(ytdl.base_opts(**opts)) as ydl:
         ydl.download([f"https://www.youtube.com/watch?v={youtube_id}"])
     return os.path.join(output_dir, f"{youtube_id}.mp4")
 
@@ -102,9 +103,8 @@ def download_audio(youtube_id: str, output_dir: str) -> str:
     import yt_dlp
 
     os.makedirs(output_dir, exist_ok=True)
-    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(output_dir, f"{youtube_id}.audio.%(ext)s"),
-            "quiet": True, "no_warnings": True}
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(output_dir, f"{youtube_id}.audio.%(ext)s")}
+    with yt_dlp.YoutubeDL(ytdl.base_opts(**opts)) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={youtube_id}", download=True)
         return ydl.prepare_filename(info)
 
@@ -123,9 +123,9 @@ def download_section(youtube_id: str, output_dir: str, start: float, end: float,
     opts = {
         "format": "bestvideo[height<=1080]+bestaudio/best", "outtmpl": out, "merge_output_format": "mp4",
         "download_ranges": download_range_func(None, [(offset, end + pad)]),
-        "force_keyframes_at_cuts": True, "quiet": True, "no_warnings": True, "overwrites": True,
+        "force_keyframes_at_cuts": True, "overwrites": True,
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with yt_dlp.YoutubeDL(ytdl.base_opts(**opts)) as ydl:
         ydl.download([f"https://www.youtube.com/watch?v={youtube_id}"])
     return out, offset
 
@@ -135,7 +135,7 @@ def replay_heatmap(youtube_id: str) -> list[dict]:
     import yt_dlp
 
     try:
-        with yt_dlp.YoutubeDL({"quiet": True, "skip_download": True, "no_warnings": True}) as ydl:
+        with yt_dlp.YoutubeDL(ytdl.base_opts(skip_download=True)) as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={youtube_id}", download=False)
         return info.get("heatmap") or []
     except Exception:

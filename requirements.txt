@@ -8,7 +8,8 @@ google-api-python-client
 google-auth-oauthlib
 google-auth-httplib2
 openai
-yt-dlp
+yt-dlp[default]
+bgutil-ytdlp-pot-provider
 python-multipart
 pydantic-settings
 Pillow

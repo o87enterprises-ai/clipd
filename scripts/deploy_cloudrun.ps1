@@ -10,7 +10,7 @@ param(
   [string] $Region = "us-central1",          # free-tier regions: us-central1, us-east1, us-west1
   [string] $Service = "clipd-api",
   [string] $LlmBaseUrl = "https://api.groq.com/openai/v1",   # free tier, no card; "" = OpenAI
-  [string] $WhisperModel = "whisper-large-v3-turbo", [string] $LlmModel = "llama-3.3-70b-versatile",
+  [string] $WhisperModel = "whisper-large-v3-turbo", [string] $LlmModel = "openai/gpt-oss-120b",
   [switch] $SkipSecrets,                      # re-run without the secret prompts
   [string] $AppUrl = "https://clipd-8lo.pages.dev",
   [string] $PricePro = "", [string] $PricePremium = "", [string] $PricePlatinum = ""   # from scripts/stripe_setup.py
@@ -51,7 +51,7 @@ gcloud projects add-iam-policy-binding $Project --member "serviceAccount:$num-co
 
 $secrets = "SECRET_KEY=SECRET_KEY:latest,CRON_SECRET=CRON_SECRET:latest,DATABASE_URL=DATABASE_URL:latest," +
   "YOUTUBE_API_KEY=YOUTUBE_API_KEY:latest,OPENAI_API_KEY=OPENAI_API_KEY:latest"
-foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET") {
+foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","YTDLP_COOKIES") {
   if (gcloud secrets list --filter="name~/$s$" --format="value(name)") { $secrets += ",$s=${s}:latest" }
 }
 
