@@ -100,9 +100,10 @@ export function Discover({ onSelected, onNeedKey }: { onSelected: () => void; on
         ))}
       </div>
       {Object.keys(picked).length > 0 && (
-        <div className="bar"><button className="primary" onClick={add}>Add {Object.keys(picked).length} video(s) to my selection</button></div>
+        <div className="bar">{err && <p className="err">{err}</p>}<button className="primary" disabled={busy} onClick={add}>{busy ? "Adding…" : `Add ${Object.keys(picked).length} video(s) to my selection`}</button></div>
       )}
       {watch && <Embed id={watch.youtube_id} title={watch.title} onClose={() => setWatch(null)} />}
     </>
   );
 }
+
