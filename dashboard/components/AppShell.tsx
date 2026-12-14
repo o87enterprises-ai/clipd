@@ -77,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="shell-main">
           <header className="shell-top">
             <button className="navbtn side-toggle" onClick={() => setOpen(true)} aria-label="Open menu">☰</button>
+            <button className="navbtn" onClick={() => (window.history.length > 1 ? router.back() : router.push("/app/"))} aria-label="Back">← Back</button>
             <h2>{here?.label ?? "Dashboard"}</h2>
             <span style={{ flex: 1 }} />
             {config.dry_run && <span className="badge bad">dry run: nothing is uploaded</span>}
@@ -96,3 +97,4 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </AppCtx.Provider>
   );
 }
+
