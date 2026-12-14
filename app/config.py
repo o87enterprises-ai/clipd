@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     llm_base_url: str = ""     # e.g. https://api.groq.com/openai/v1 (empty = OpenAI)
     whisper_model: str = "whisper-1"
     llm_model: str = "gpt-4o-mini"
+    ytdlp_cookies: str = ""        # Netscape cookies.txt contents from a throwaway Google account (see services/ytdl.py)
+    ytdlp_cookies_file: str = ""   # or a path to that file
+    ytdlp_proxy: str = ""          # optional proxy for yt-dlp
     youtube_client_secrets_file: str = "./secrets/youtube_client.json"
     youtube_token_file: str = "./secrets/youtube_token.json"
     media_root: str = "./media"

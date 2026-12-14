@@ -1,10 +1,12 @@
 import json
+import logging
 import os
 
 from celery import Celery
 
 from app.config import settings
 
+log = logging.getLogger("clipd.worker")
 celery_app = Celery("clipd", broker=settings.redis_url, backend=settings.redis_url)
 celery_app.conf.task_serializer = "json"
 celery_app.conf.task_always_eager = settings.clipd_eager
@@ -48,11 +50,15 @@ def analyze(db, youtube_id: str) -> str | None:
         _set_status(db, source, "analyzed")
         return None
     except Exception as e:  # surface the failure in the UI instead of retrying silently
+        from app.services.ytdl import friendly_error
+
+        log.warning("analyze %s failed: %s", youtube_id, str(e)[:800])  # raw text stays in the logs
         db.rollback()
+        msg = friendly_error(e)
         source = db.query(SourceVideo).filter_by(youtube_id=youtube_id).first()
         if source:
-            _set_status(db, source, "error", str(e)[:500])
-        return str(e)[:500]
+            _set_status(db, source, "error", msg)
+        return msg
 
 
 @celery_app.task

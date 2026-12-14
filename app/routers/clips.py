@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from uuid import UUID
 
@@ -16,7 +17,9 @@ from app.services.credits import build_credits
 from app.services.music import fetch_audio
 from app.services.youtube import download_section
 from app.services.video import generate_short
+from app.services.ytdl import friendly_error
 
+log = logging.getLogger("clipd.clips")
 router = APIRouter(prefix="/clips", tags=["clips"])
 
 
@@ -128,14 +131,16 @@ def run_generate(db, clip_id: str, account_id: str) -> dict:
                          music_end=clip.music_end, orig_volume=clip.orig_volume,
                          music_volume=clip.music_volume, duck=bool(clip.duck))
         except Exception as e:
-            raise HTTPException(502, f"Could not fetch music track: {e}")
+            log.warning("music fetch failed: %s", str(e)[:800])
+            raise HTTPException(502, f"Could not fetch the music track. {friendly_error(e)}")
 
     start, end, section = clip.start_sec, clip.end_sec, None
     if settings.clipd_mode == "hosted":  # fetch just this segment; the disk is temporary
         try:
             section, offset = download_section(yid, media_dir, start, end)
         except Exception as e:
-            raise HTTPException(502, f"Could not download the video segment: {e}")
+            log.warning("segment download failed: %s", str(e)[:800])
+            raise HTTPException(502, f"Could not download the video segment. {friendly_error(e)}")
         transcript, start, end, source_file = _shift(transcript, offset), start - offset, end - offset, section
     else:
         source_file = os.path.join(media_dir, f"{yid}.mp4")
