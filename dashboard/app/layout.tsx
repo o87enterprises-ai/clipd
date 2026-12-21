@@ -18,6 +18,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <script src="https://o87-portfolio.pages.dev/o87-tour-agent.js" defer />
+      </head>
       <body>{children}</body>
     </html>
   );
