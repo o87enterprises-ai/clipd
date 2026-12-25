@@ -122,12 +122,40 @@ class Account(Base):
     trial_end = Column(DateTime, nullable=True)
 
 
+class Reel(Base):
+    """A reel made from the user's own uploads."""
+    __tablename__ = "reels"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id = Column(String(64), index=True)
+    title = Column(Text)
+    status = Column(String(10), default="queued")  # queued | rendering | done | error
+    error = Column(Text, nullable=True)
+    file_path = Column(Text, nullable=True)
+    options = Column(JSON)                         # uploaded file names, script, title, direction
+    note = Column(Text, nullable=True)             # the style followed, and anything left out
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {"id": str(self.id), "title": self.title, "status": self.status, "error": self.error,
+                "note": self.note}
+
+
+class LLMSettings(Base):
+    """The account's own model and API key (encrypted), used by the reel editing agent."""
+    __tablename__ = "llm_settings"
+    account_id = Column(String(64), primary_key=True)
+    provider = Column(String(16))
+    model = Column(String(120))
+    base_url = Column(Text, default="")
+    key_enc = Column(Text, default="")
+
+
 class Job(Base):
     """Hosted work queue: analyze a video or generate a Short. Higher plans are served first."""
     __tablename__ = "jobs"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     account_id = Column(String(64), index=True)
-    kind = Column(String(12))                      # analyze | generate
+    kind = Column(String(12))                      # analyze | generate | reel
     ref = Column(String(40))                       # youtube_id or clip_id
     payload = Column(JSON, nullable=True)
     priority = Column(Integer, default=0)          # plan tier at enqueue time

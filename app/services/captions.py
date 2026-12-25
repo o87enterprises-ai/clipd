@@ -5,7 +5,7 @@ def _ass_color(hex_color: str, alpha: int = 0) -> str:
     return f"&H{alpha:02X}{b}{g}{r}".upper()
 
 
-def _header(primary: str, secondary: str, outline: str, font: str) -> str:
+def _header(primary: str, secondary: str, outline: str, font: str, margin_v: int) -> str:
     # \k fills SecondaryColour -> PrimaryColour as each word is spoken:
     # words start in the base (secondary) colour and light up in the brand (primary) colour.
     return f"""[Script Info]
@@ -16,7 +16,7 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Shorts,{font},72,{_ass_color(primary)},{_ass_color(secondary)},{_ass_color(outline)},&H80000000,1,0,0,0,100,100,0,0,1,4,2,2,40,40,280,1
+Style: Shorts,{font},72,{_ass_color(primary)},{_ass_color(secondary)},{_ass_color(outline)},&H80000000,1,0,0,0,100,100,0,0,1,4,2,2,40,40,{margin_v},1
 Style: Brand,{font},44,{_ass_color(secondary)},{_ass_color(secondary)},{_ass_color(outline)},&H00000000,1,0,0,0,100,100,0,0,1,3,0,8,40,40,150,1
 
 [Events]
@@ -41,13 +41,13 @@ def _event(words: list[dict], clip_start: float) -> str:
 
 def build_ass(transcript: dict, clip_start: float, clip_end: float, output_path: str,
               primary: str = "#FFD400", secondary: str = "#FFFFFF", outline: str = "#000000",
-              font: str = "Arial", credit: str | None = None):
+              font: str = "Arial", credit: str | None = None, per_line: int = 4, margin_v: int = 280):
     words = [w for w in transcript.get("words", [])
              if w["start"] >= clip_start - 0.1 and w["end"] <= clip_end + 0.1]
-    lines, group = [_header(primary, secondary, outline, font)], []
+    lines, group = [_header(primary, secondary, outline, font, margin_v)], []
     for w in words:
         group.append(w)
-        if len(group) >= 4 or (w["end"] - group[0]["start"]) >= 2.0:
+        if len(group) >= per_line or (w["end"] - group[0]["start"]) >= 2.0:
             lines.append(_event(group, clip_start))
             group = []
     if group:

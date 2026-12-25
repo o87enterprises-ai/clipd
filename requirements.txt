@@ -14,3 +14,6 @@ python-multipart
 pydantic-settings
 Pillow
 stripe
+edge-tts
+cryptography
+anthropic

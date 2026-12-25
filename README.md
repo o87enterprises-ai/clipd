@@ -94,3 +94,12 @@ a job queue in production (Redis + worker), YouTube API compliance audit and quo
 
 Clip'd's code is released under the [MIT License](LICENSE). The MIT license covers this software only, not the videos and music you clip: you still need the rights to anything you reuse (see the notes above).
 
+
+## Reels
+
+`/app/reels/` turns your own clips, pictures, voice recording or script into a captioned 9:16 reel.
+
+- **AI editor (optional, bring your own key):** add a provider, model and key under Settings. It studies your example reel and footage, then plans the cuts, captions and overlays. Without it the edit uses a fixed cutting pace.
+- **Needs:** FFmpeg, and `OPENAI_API_KEY` (or a Groq key with `LLM_BASE_URL`) for caption transcription.
+- **Animated titles:** need Node.js (HyperFrames runs through `npx`). Without it they are left out.
+- **Narration from a script:** uses the free `edge-tts` package, an unofficial client for Microsoft's voices.

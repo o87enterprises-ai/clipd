@@ -15,6 +15,7 @@ const NAV = [
   { href: "/app/discover/", label: "Discover", icon: "⌕", group: "Workflow" },
   { href: "/app/videos/", label: "My videos", icon: "▶", group: "Workflow" },
   { href: "/app/segments/", label: "Segments", icon: "✂", group: "Workflow" },
+  { href: "/app/reels/", label: "Reels", icon: "▣", group: "Workflow" },
   { href: "/app/review/", label: "Review & post", icon: "✓", group: "Workflow" },
   { href: "/app/published/", label: "Published", icon: "★", group: "Workflow" },
   { href: "/app/settings/", label: "Settings & billing", icon: "⚙", group: "Account" },
