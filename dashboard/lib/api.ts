@@ -26,7 +26,7 @@ export type Brand = {
   channel_id: string; name: string; primary: string; secondary: string; accent: string; font: string;
   avatar_path: string | null; logo_path: string | null; use_avatar_logo: boolean; palette: string[] | null;
 };
-export type Job = { id: string; kind: "analyze" | "generate"; ref: string; status: "queued" | "running" | "done" | "error"; error: string | null; position: number | null; eta_seconds: number | null };
+export type Job = { id: string; kind: "analyze" | "generate" | "reel"; ref: string; status: "queued" | "running" | "done" | "error"; error: string | null; position: number | null; eta_seconds: number | null };
 export const fmtEta = (s: number | null) => (s === null ? "" : s < 90 ? "about a minute" : `about ${Math.round(s / 60)} min`);
 export type Usage = { plan: string; label?: string; limit: number | null; per?: string; used: number; remaining: number | null; resets: string | null };
 export type PlanInfo = { label: string; limit: number; per: string; price: number; window_days: number; searches_per_day: number };

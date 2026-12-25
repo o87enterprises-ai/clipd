@@ -41,6 +41,9 @@ export function Settings({ config, reloadConfig }: { config: Config | null; relo
         </>
       )}
 
+      <h3>AI model (your own key)</h3>
+      <ModelSettings />
+
       <h3>Brand kits</h3>
       <p className="meta">Colors come from each source channel&apos;s avatar. Fonts can&apos;t be read from YouTube, so pick one. A logo overlay appears only if you upload one or turn on the channel avatar.</p>
       {brands.length === 0 && <p className="meta">Select a video to see its channel&apos;s brand kit.</p>}
@@ -82,6 +85,45 @@ function BrandEditor({ brand, onSaved }: { brand: Brand; onSaved: () => void }) 
       <label className="check"><input type="checkbox" checked={b.use_avatar_logo} onChange={(e) => set("use_avatar_logo", e.target.checked)} />
         Overlay this channel&apos;s avatar as a logo (only do this if you have the right to)</label>
       <div className="actions"><button className="primary" onClick={save}>Save brand kit</button>{msg && <span className="ok">{msg}</span>}</div>
+    </div>
+  );
+}
+
+type LLM = { providers: string[]; saved: { provider: string; model: string; base_url: string; has_key: boolean } | null };
+
+function ModelSettings() {
+  const [data, setData] = useState<LLM | null>(null);
+  const [f, setF] = useState({ provider: "anthropic", model: "", api_key: "", base_url: "" });
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const show = (d: LLM) => {
+    setData(d);
+    if (d.saved) setF({ provider: d.saved.provider, model: d.saved.model, base_url: d.saved.base_url, api_key: "" });
+  };
+  useEffect(() => { api<LLM>("/account/llm").then(show).catch(() => {}); }, []);
+  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
+  const run = async (method: "PUT" | "DELETE", ok: string) => {
+    try { show(await api<LLM>("/account/llm", method, method === "PUT" ? f : undefined)); setMsg({ text: ok, ok: true }); }
+    catch (e) { setMsg({ text: (e as Error).message, ok: false }); }
+  };
+  return (
+    <div className="panel">
+      <p className="meta">Used by the reel editor. It receives frames from your footage and what is said in it; your provider bills you.</p>
+      <div className="row">
+        <div><label>Provider</label>
+          <select value={f.provider} onChange={(e) => set("provider", e.target.value)}>
+            {(data?.providers ?? [f.provider]).map((p) => <option key={p}>{p}</option>)}
+          </select></div>
+        <div><label>Model ID (one that reads images works best)</label>
+          <input value={f.model} onChange={(e) => set("model", e.target.value)} placeholder={f.provider === "anthropic" ? "claude-sonnet-5-6" : "as your provider names it"} /></div>
+      </div>
+      {f.provider === "custom" && <><label>Base URL (OpenAI-compatible)</label><input value={f.base_url} onChange={(e) => set("base_url", e.target.value)} placeholder="https://host/v1" /></>}
+      <label>API key</label>
+      <input type="password" autoComplete="off" value={f.api_key} onChange={(e) => set("api_key", e.target.value)} placeholder={data?.saved?.has_key ? "saved (leave blank to keep it)" : ""} />
+      <div className="actions">
+        <button className="primary" disabled={!f.model.trim()} onClick={() => run("PUT", "Saved.")}>Save</button>
+        {data?.saved && <button className="danger" onClick={() => run("DELETE", "Removed.")}>Remove</button>}
+        {msg && <span className={msg.ok ? "ok" : "err"}>{msg.text}</span>}
+      </div>
     </div>
   );
 }

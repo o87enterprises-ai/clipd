@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.db import engine
 from app.models import Base
-from app.routers import account, admin, auth, billing, brand, clips, discover, jobs, music, publish
+from app.routers import account, admin, auth, billing, brand, clips, discover, jobs, music, publish, reels
 from app.services.auth import current_account
 
 
@@ -31,7 +31,7 @@ app.add_middleware(
 for r in (account, auth, billing, admin):
     app.include_router(r.router)
 app.include_router(jobs.router)  # /jobs checks the account itself; /internal/tick checks a secret
-for r in (discover, clips, brand, music, publish):
+for r in (discover, clips, brand, music, publish, reels):
     app.include_router(r.router, dependencies=[Depends(current_account)])
 
 

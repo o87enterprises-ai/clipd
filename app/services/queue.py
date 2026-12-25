@@ -7,18 +7,19 @@ jobs are refused rather than letting the bill start.
 import logging
 import time
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, update
 
 from app.config import settings
-from app.models import Account, Clip, Job, SourceVideo
+from app.models import Account, Clip, Job, Reel, SourceVideo
 from app.services.plans import PLANS, TRIAL_ANALYSES
 from app.services.ytdl import friendly_error
 
 log = logging.getLogger("clipd.queue")
 
-EST = {"analyze": 420, "generate": 120}  # seconds reserved per job type until it finishes and is measured
+EST = {"analyze": 420, "generate": 120, "reel": 240}  # seconds reserved per job type until it finishes and is measured
 ACTIVE = ("queued", "running")
 
 
@@ -126,6 +127,13 @@ def _execute(db, job: Job):
         except HTTPException as e:
             d = e.detail
             raise RuntimeError(d["message"] if isinstance(d, dict) else str(d))
+    elif job.kind == "reel":
+        from app.routers.reels import run_reel
+        try:
+            run_reel(db, job.ref, job.account_id)
+        except HTTPException as e:
+            d = e.detail
+            raise RuntimeError(d["message"] if isinstance(d, dict) else str(d))
     else:
         raise RuntimeError(f"Unknown job kind {job.kind}")
 
@@ -166,6 +174,10 @@ def run_next(db) -> dict | None:
 
 
 def _fail_side_effects(db, job: Job):
+    if job.kind == "reel":
+        r = db.get(Reel, UUID(job.ref))
+        if r:
+            r.status, r.error = "error", job.error
     if job.kind == "analyze":
         s = db.query(SourceVideo).filter_by(youtube_id=job.ref).first()
         if s and s.status in ("queued", "analyzing"):
