@@ -137,17 +137,28 @@ class Reel(Base):
 
     def to_dict(self):
         return {"id": str(self.id), "title": self.title, "status": self.status, "error": self.error,
-                "note": self.note}
+                "note": self.note, "youtube_id": (self.options or {}).get("youtube_id")}
 
 
-class LLMSettings(Base):
-    """The account's own model and API key (encrypted), used by the reel editing agent."""
-    __tablename__ = "llm_settings"
-    account_id = Column(String(64), primary_key=True)
+class AIKey(Base):
+    """An account's own inference key (encrypted). "llm" rows are tried in id order; one "speech" row."""
+    __tablename__ = "ai_keys"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    account_id = Column(String(64), index=True)
+    purpose = Column(String(8))  # llm | speech
     provider = Column(String(16))
     model = Column(String(120))
     base_url = Column(Text, default="")
     key_enc = Column(Text, default="")
+
+
+class YouTubeLink(Base):
+    """The channel an account connected for posting (refresh token encrypted)."""
+    __tablename__ = "youtube_links"
+    account_id = Column(String(64), primary_key=True)
+    channel_id = Column(String(40))
+    channel_title = Column(String(255))
+    token_enc = Column(Text)
 
 
 class Job(Base):

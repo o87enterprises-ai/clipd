@@ -1,9 +1,11 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Account, LLMSettings
+from app.models import AIKey, Account, YouTubeLink
 from app.routers.auth import public
 from app.services import billing, keys, llm, plans, promo
 from app.services.auth import current_account, optional_account
@@ -20,7 +22,7 @@ def config(acct: Account | None = Depends(optional_account)):
         return {
             "mode": settings.clipd_mode,
             "needs_key": not hosted and keys.needs_key(),
-            "can_publish": keys.can_publish(),
+            "can_publish": bool(acct) and (db.get(YouTubeLink, acct.id) is not None or (not hosted and keys.can_publish())),
             "dry_run": settings.clipd_dry_run,
             "authenticated": acct is not None,
             "account": public(acct) if hosted and acct else None,
@@ -49,64 +51,81 @@ def set_api_key(body: KeyBody):
     return {"saved": True}
 
 
-class LLMBody(BaseModel):
+MAX_KEYS = 8
+
+
+class AIKeyBody(BaseModel):
+    purpose: Literal["llm", "speech"]
     provider: str
-    model: str = Field(min_length=1, max_length=120)
+    model: str = Field("", max_length=120)  # speech: only needed for a custom endpoint
     api_key: str = Field("", max_length=400)  # blank keeps the saved one
     base_url: str = Field("", max_length=300)
 
 
-def _llm_public(s: LLMSettings | None) -> dict:
-    out = {"providers": list(llm.PROVIDERS), "saved": None}
-    if s:  # the key itself never leaves the server
-        out["saved"] = {"provider": s.provider, "model": s.model, "base_url": s.base_url, "has_key": bool(s.key_enc)}
-    return out
+def _ai_public(db, account_id: str) -> dict:
+    rows = db.query(AIKey).filter_by(account_id=account_id).order_by(AIKey.id)
+    # the keys themselves never leave the server
+    return {"providers": {"llm": list(llm.PROVIDERS), "speech": list(llm.SPEECH)},
+            "saved": [{"id": r.id, "purpose": r.purpose, "provider": r.provider, "model": r.model,
+                       "base_url": r.base_url, "has_key": bool(r.key_enc)} for r in rows]}
 
 
-@router.get("/account/llm")
-def get_llm(acct: Account = Depends(current_account)):
+@router.get("/account/ai")
+def get_ai(acct: Account = Depends(current_account)):
     db = SessionLocal()
     try:
-        return _llm_public(db.get(LLMSettings, acct.id))
+        return _ai_public(db, acct.id)
     finally:
         db.close()
 
 
-@router.put("/account/llm")
-def set_llm(body: LLMBody, acct: Account = Depends(current_account)):
+@router.put("/account/ai")
+def set_ai(body: AIKeyBody, acct: Account = Depends(current_account)):
+    """One speech key; several scoring keys, one per provider, tried in the order added."""
     base_url = body.base_url.strip() if body.provider == "custom" else ""
+    model = body.model.strip()
+    if body.purpose == "speech":
+        if body.provider not in llm.SPEECH:
+            raise HTTPException(422, "That provider has no speech-to-text.")
+        model = llm.SPEECH[body.provider] or model
+    if not model:
+        raise HTTPException(422, "Enter the model ID.")
     try:
         llm.check_base_url(body.provider, base_url)
     except ValueError as e:
         raise HTTPException(422, str(e))
     db = SessionLocal()
     try:
-        s = db.get(LLMSettings, acct.id) or LLMSettings(account_id=acct.id)
+        rows = db.query(AIKey).filter_by(account_id=acct.id).order_by(AIKey.id).all()
+        same = [r for r in rows if r.purpose == body.purpose and
+                (body.purpose == "speech" or r.provider == body.provider)]
+        row = same[0] if same else AIKey(account_id=acct.id, purpose=body.purpose)
+        if not same and len(rows) >= MAX_KEYS:
+            raise HTTPException(422, f"You can save at most {MAX_KEYS} keys.")
         key = body.api_key.strip()
-        if not key and (s.provider, s.base_url) != (body.provider, base_url):
-            s.key_enc = ""  # never send a saved key to a different endpoint
+        if not key and (row.provider, row.base_url) != (body.provider, base_url):
+            row.key_enc = ""  # never send a saved key to a different endpoint
         if key:
-            s.key_enc = llm.encrypt(key)
-        if not s.key_enc and body.provider not in ("ollama", "custom"):
+            row.key_enc = llm.encrypt(key)
+        if not row.key_enc and body.provider not in ("ollama", "custom"):
             raise HTTPException(422, "Enter your API key for this provider.")
-        s.provider, s.model, s.base_url = body.provider, body.model.strip(), base_url
-        db.add(s)
+        row.provider, row.model, row.base_url = body.provider, model, base_url
+        db.add(row)
         db.commit()
-        return _llm_public(s)
+        return _ai_public(db, acct.id)
     finally:
         db.close()
 
 
-@router.delete("/account/llm")
-def delete_llm(acct: Account = Depends(current_account)):
+@router.delete("/account/ai/{key_id}")
+def delete_ai(key_id: int, acct: Account = Depends(current_account)):
     db = SessionLocal()
     try:
-        db.query(LLMSettings).filter_by(account_id=acct.id).delete()
+        db.query(AIKey).filter_by(id=key_id, account_id=acct.id).delete()
         db.commit()
-        return _llm_public(None)
+        return _ai_public(db, acct.id)
     finally:
         db.close()
-
 
 class PlanBody(BaseModel):
     plan: str

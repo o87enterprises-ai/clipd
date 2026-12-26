@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Account, SourceVideo
-from app.services import queue
+from app.services import llm, queue
 from app.services.auth import current_account
 from app.services.keys import MissingKeyError
 from app.services.search_guard import cached_search, start_request
@@ -106,6 +106,7 @@ def analyze(source_id: str, background: BackgroundTasks, acct: Account = Depends
         if s.status in ("analyzing", "queued"):
             raise HTTPException(409, "Already analyzing")
         yid = s.youtube_id
+        llm.require(db, acct.id)
         if settings.clipd_mode == "hosted":
             job = queue.enqueue(db, acct, "analyze", yid, duration_sec=s.duration_sec)
             s.status, s.error = "queued", None
@@ -115,7 +116,7 @@ def analyze(source_id: str, background: BackgroundTasks, acct: Account = Depends
         db.commit()
     finally:
         db.close()
-    background.add_task(analyze_source.delay, yid)
+    background.add_task(analyze_source.delay, yid, acct.id)
     return {"status": "analyzing"}
 
 

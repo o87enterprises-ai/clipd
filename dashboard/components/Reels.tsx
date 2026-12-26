@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { API, api, authHeaders, mediaUrl } from "../lib/api";
 
-type Reel = { id: string; title: string; status: "queued" | "rendering" | "done" | "error"; error: string | null; note: string | null };
+type Reel = { id: string; title: string; status: "queued" | "rendering" | "done" | "error"; error: string | null; note: string | null; youtube_id: string | null };
 
 export function Reels() {
   const [reels, setReels] = useState<Reel[]>([]);
@@ -52,7 +52,7 @@ export function Reels() {
         <input type="file" name="voice" accept="audio/*" />
         <label>Or a script to be read aloud (used when there is no recording)</label>
         <textarea name="script" rows={4} maxLength={1200} />
-        <label>Direction for the AI editor (optional; needs your model key in <Link href="/app/settings/">Settings</Link>)</label>
+        <label>Direction for the AI editor (optional; needs your scoring key in <Link href="/app/settings/">Settings</Link>)</label>
         <textarea name="direction" rows={2} maxLength={600} />
         <label>Title shown at the start (optional)</label>
         <input name="title" maxLength={80} />
@@ -73,9 +73,35 @@ export function Reels() {
             {r.error && <p className="err">{r.error}</p>}
             {r.note && <p className="meta">{r.note}</p>}
             {r.status === "done" && <a className="btn sm" href={mediaUrl(`/reels/${r.id}/video`)} download="reel.mp4" target="_blank" rel="noreferrer">Download</a>}
+            {r.status === "done" && <Post reel={r} reload={load} />}
           </div>
         </div>
       ))}
     </>
+  );
+}
+
+function Post({ reel, reload }: { reel: Reel; reload: () => void }) {
+  const [privacy, setPrivacy] = useState("private");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (reel.youtube_id) {
+    return <p><a href={`https://youtube.com/shorts/${reel.youtube_id}`} target="_blank" rel="noreferrer">On YouTube</a></p>;
+  }
+  const post = async () => {
+    if (privacy === "public" && !confirm("Publish PUBLICLY right now? This is hard to undo.")) return;
+    setBusy(true); setErr("");
+    try { await api(`/reels/${reel.id}/publish`, "POST", { privacy }); reload(); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="actions">
+      <select aria-label="Visibility" value={privacy} onChange={(e) => setPrivacy(e.target.value)}>
+        <option value="private">private</option><option value="unlisted">unlisted</option><option value="public">public</option>
+      </select>
+      <button className="primary" disabled={busy} onClick={post}>{busy ? "Posting…" : "Post to YouTube"}</button>
+      {err && <span className="err">{err}</span>}
+    </div>
   );
 }

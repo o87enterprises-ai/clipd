@@ -6,10 +6,6 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/clipd"
     redis_url: str = "redis://localhost:6379/0"
-    openai_api_key: str = ""   # any OpenAI-compatible key; Groq has a free tier
-    llm_base_url: str = ""     # e.g. https://api.groq.com/openai/v1 (empty = OpenAI)
-    whisper_model: str = "whisper-1"
-    llm_model: str = "gpt-4o-mini"
     ytdlp_cookies: str = ""        # Netscape cookies.txt contents from a throwaway Google account (see services/ytdl.py)
     ytdlp_cookies_file: str = ""   # or a path to that file
     ytdlp_proxy: str = ""          # optional proxy for yt-dlp
@@ -26,6 +22,10 @@ class Settings(BaseSettings):
     clipd_eager: bool = False
     # Skip the real YouTube upload and return a fake id (UI/flow testing only).
     clipd_dry_run: bool = False
+
+    # "Connect YouTube": a Google OAuth *web* client. Redirect URI = APP_URL + /app/settings/
+    google_client_id: str = ""
+    google_client_secret: str = ""
 
     # Hosted auth: signs login tokens. Required (long random string) when CLIPD_MODE=hosted.
     secret_key: str = ""

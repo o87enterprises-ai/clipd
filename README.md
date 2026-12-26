@@ -28,7 +28,7 @@ Set these on the API host (never commit them):
 ```
 CLIPD_MODE=hosted
 SECRET_KEY=<24+ random characters; signs login tokens>
-YOUTUBE_API_KEY=...            DATABASE_URL=postgresql://...      OPENAI_API_KEY=...
+YOUTUBE_API_KEY=...            DATABASE_URL=postgresql://...      SECRET_KEY=...
 APP_URL=https://<your dashboard>         # Stripe redirects back here
 STRIPE_SECRET_KEY=sk_...  STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_PRO=price_...  STRIPE_PRICE_PREMIUM=price_...  STRIPE_PRICE_PLATINUM=price_...
@@ -45,6 +45,11 @@ STRIPE_PRICE_PRO=price_...  STRIPE_PRICE_PREMIUM=price_...  STRIPE_PRICE_PLATINU
    Fresh YouTube lookups are capped per plan per day and by a global daily unit budget (`YT_DAILY_UNIT_BUDGET`,
    default 9000 of YouTube's 10,000), plus a per-account burst limit. Over a limit the API returns 429 with `Retry-After`.
 
+## AI keys (every install, bring your own)
+
+The server has no inference key. Each account saves its own under Settings: one speech key (Groq, OpenAI or a custom
+OpenAI-compatible endpoint) and one or more scoring keys, tried in order when one is rate-limited. Settings links the free signups.
+
 ## Your own YouTube keys (self-host)
 
 1. Create a project in Google Cloud Console and enable **YouTube Data API v3**.
@@ -59,7 +64,7 @@ STRIPE_PRICE_PRO=price_...  STRIPE_PRICE_PREMIUM=price_...  STRIPE_PRICE_PLATINU
 
 ```powershell
 uv venv; uv pip install -r requirements.txt
-copy .env.example .env          # set OPENAI_API_KEY; CLIPD_EAGER=1 runs without Redis
+copy .env.example .env          # CLIPD_EAGER=1 runs without Redis; add AI keys in Settings
 uvicorn app.main:app --port 8000
 cd dashboard; npm install; npm run dev
 ```
@@ -99,7 +104,7 @@ Clip'd's code is released under the [MIT License](LICENSE). The MIT license cove
 
 `/app/reels/` turns your own clips, pictures, voice recording or script into a captioned 9:16 reel.
 
-- **AI editor (optional, bring your own key):** add a provider, model and key under Settings. It studies your example reel and footage, then plans the cuts, captions and overlays. Without it the edit uses a fixed cutting pace.
-- **Needs:** FFmpeg, and `OPENAI_API_KEY` (or a Groq key with `LLM_BASE_URL`) for caption transcription.
+- **AI editor (optional):** add a scoring key under Settings. It studies your example reel and footage, then plans the cuts, captions and overlays. Without it the edit uses a fixed cutting pace.
+- **Needs:** FFmpeg. Captions need a speech key under Settings.
 - **Animated titles:** need Node.js (HyperFrames runs through `npx`). Without it they are left out.
 - **Narration from a script:** uses the free `edge-tts` package, an unofficial client for Microsoft's voices.

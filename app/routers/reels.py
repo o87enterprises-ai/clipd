@@ -1,17 +1,20 @@
 import logging
 import os
 import shutil
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Account, LLMSettings, Reel
+from app.models import Account, Reel
 from app.services import llm, plans, queue
 from app.services.auth import current_account
 from app.services.reels import probe, render
+from app.services.upload import upload_for
 
 log = logging.getLogger("clipd.reels")
 router = APIRouter(prefix="/reels", tags=["reels"])
@@ -43,22 +46,13 @@ def run_reel(db, reel_id: str, account_id: str):
     path = lambda name: os.path.join(d, name) if name else None
     if not all(os.path.exists(path(n)) for n in [*o["clips"], o["voice"], o["reference"]] if n):
         raise HTTPException(409, "Your upload expired before it was processed. Please upload it again.")
-    saved = db.get(LLMSettings, account_id)
-    model = None
-    if saved:
-        model = dict(provider=saved.provider, model=saved.model, base_url=saved.base_url or "",
-                     key=llm.decrypt(saved.key_enc) if saved.key_enc else "")
+    models, speech = llm.load(db, account_id)
     notes: list[str] = []
     reel.status = "rendering"
     db.commit()
-    try:
-        reel.file_path = render(d, [path(n) for n in o["clips"]], voice=path(o["voice"]), script=o["script"],
-                                reference=path(o["reference"]), title=o["title"], model=model,
-                                direction=o.get("direction", ""), notes=notes)
-    except Exception as e:  # provider errors can echo the key back
-        if model and model["key"]:
-            raise RuntimeError(str(e).replace(model["key"], "***")[:500]) from None
-        raise
+    reel.file_path = render(d, [path(n) for n in o["clips"]], voice=path(o["voice"]), script=o["script"],
+                            reference=path(o["reference"]), title=o["title"], models=models, speech=speech,
+                            direction=o.get("direction", ""), notes=notes)
     reel.status, reel.error, reel.note = "done", None, " ".join(notes) or None
     db.commit()
     plans.record_usage(db, reel_id, account_id)
@@ -158,3 +152,28 @@ def reel_video(reel_id: UUID, acct: Account = Depends(current_account)):
     if not path or not os.path.exists(path):
         raise HTTPException(404, "This reel is no longer on the server. Make it again.")
     return FileResponse(path, media_type="video/mp4")
+
+
+class PublishBody(BaseModel):
+    privacy: Literal["private", "unlisted", "public"] = "private"
+    description: str = Field("", max_length=4000)
+
+
+@router.post("/{reel_id}/publish")
+def publish_reel(reel_id: UUID, body: PublishBody, acct: Account = Depends(current_account)):
+    db = SessionLocal()
+    try:
+        reel = db.get(Reel, reel_id)
+        if not reel or reel.account_id != acct.id:
+            raise HTTPException(404, "Reel not found")
+        if reel.options.get("youtube_id"):
+            raise HTTPException(409, "This reel is already on YouTube.")
+        if not reel.file_path or not os.path.exists(reel.file_path):
+            raise HTTPException(404, "This reel is no longer on the server. Make it again.")
+        video_id = upload_for(db, acct.id, reel.file_path, reel.title, f"{body.description}\n\n#Shorts".strip(),
+                              [], body.privacy)
+        reel.options = {**reel.options, "youtube_id": video_id}
+        db.commit()
+        return reel.to_dict()
+    finally:
+        db.close()

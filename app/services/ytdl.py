@@ -76,8 +76,14 @@ _FRIENDLY = [
 ]
 
 
+class Friendly(RuntimeError):
+    """An error whose message is already meant for the user."""
+
+
 def friendly_error(err: object) -> str:
     """Short plain-language version of a download/transcription failure (the raw text stays in the logs)."""
+    if isinstance(err, Friendly):
+        return str(err)[:500]
     raw = str(err)
     low = raw.lower()
     for needle, msg in _FRIENDLY:

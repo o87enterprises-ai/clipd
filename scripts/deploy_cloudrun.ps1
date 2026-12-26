@@ -9,8 +9,6 @@ param(
   [Parameter(Mandatory)] [string] $Project,
   [string] $Region = "us-central1",          # free-tier regions: us-central1, us-east1, us-west1
   [string] $Service = "clipd-api",
-  [string] $LlmBaseUrl = "https://api.groq.com/openai/v1",   # free tier, no card; "" = OpenAI
-  [string] $WhisperModel = "whisper-large-v3-turbo", [string] $LlmModel = "openai/gpt-oss-120b",
   [switch] $SkipSecrets,                      # re-run without the secret prompts
   [string] $AppUrl = "https://clipd-8lo.pages.dev",
   [string] $PricePro = "", [string] $PricePremium = "", [string] $PricePlatinum = ""   # from scripts/stripe_setup.py
@@ -39,7 +37,8 @@ Set-Secret SECRET_KEY "" -generate
 Set-Secret CRON_SECRET "" -generate
 Set-Secret DATABASE_URL "Supabase Postgres connection string (pooler URI)"
 Set-Secret YOUTUBE_API_KEY "YouTube Data API key"
-Set-Secret OPENAI_API_KEY "Groq API key (free, console.groq.com/keys) or OpenAI key"
+Set-Secret GOOGLE_CLIENT_ID "Google OAuth web client ID for Connect YouTube (blank to skip)"
+Set-Secret GOOGLE_CLIENT_SECRET "Google OAuth client secret (blank to skip)"
 Set-Secret STRIPE_SECRET_KEY "Stripe secret key (sk_test_... first; blank to skip)"
 Set-Secret STRIPE_WEBHOOK_SECRET "Stripe webhook signing secret (whsec_...; blank to skip)"
 }
@@ -50,8 +49,8 @@ gcloud projects add-iam-policy-binding $Project --member "serviceAccount:$num-co
   --role roles/secretmanager.secretAccessor --condition=None | Out-Null
 
 $secrets = "SECRET_KEY=SECRET_KEY:latest,CRON_SECRET=CRON_SECRET:latest,DATABASE_URL=DATABASE_URL:latest," +
-  "YOUTUBE_API_KEY=YOUTUBE_API_KEY:latest,OPENAI_API_KEY=OPENAI_API_KEY:latest"
-foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","YTDLP_COOKIES") {
+  "YOUTUBE_API_KEY=YOUTUBE_API_KEY:latest"
+foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","YTDLP_COOKIES","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET") {
   if (gcloud secrets list --filter="name~/$s$" --format="value(name)") { $secrets += ",$s=${s}:latest" }
 }
 
@@ -60,7 +59,7 @@ foreach ($s in "STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","YTDLP_COOKIES") {
 gcloud run deploy $Service --source . --region $Region --allow-unauthenticated `
   --max-instances 1 --min-instances 0 --concurrency 8 --cpu 2 --memory 2Gi --timeout 900 `
   --cpu-throttling --no-cpu-boost `
-  --set-env-vars "APP_URL=$AppUrl,STRIPE_PRICE_PRO=$PricePro,STRIPE_PRICE_PREMIUM=$PricePremium,STRIPE_PRICE_PLATINUM=$PricePlatinum,LLM_BASE_URL=$LlmBaseUrl,WHISPER_MODEL=$WhisperModel,LLM_MODEL=$LlmModel" `
+  --set-env-vars "APP_URL=$AppUrl,STRIPE_PRICE_PRO=$PricePro,STRIPE_PRICE_PREMIUM=$PricePremium,STRIPE_PRICE_PLATINUM=$PricePlatinum" `
   --set-secrets $secrets
 
 $url = gcloud run services describe $Service --region $Region --format "value(status.url)"
