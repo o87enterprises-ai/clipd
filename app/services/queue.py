@@ -15,7 +15,7 @@ from sqlalchemy import func, update
 from app.config import settings
 from app.models import Account, Clip, Job, Reel, SourceVideo
 from app.services.plans import PLANS, TRIAL_ANALYSES
-from app.services.ytdl import friendly_error
+from app.services.ytdl import Friendly, friendly_error
 
 log = logging.getLogger("clipd.queue")
 
@@ -117,9 +117,9 @@ def _execute(db, job: Job):
     """Run one job. Raises on failure."""
     if job.kind == "analyze":
         from app.worker import analyze
-        err = analyze(db, job.ref)
+        err = analyze(db, job.ref, job.account_id)
         if err:
-            raise RuntimeError(err)
+            raise Friendly(err)
     elif job.kind == "generate":
         from app.routers.clips import run_generate
         try:

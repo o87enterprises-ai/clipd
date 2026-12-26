@@ -1,8 +1,7 @@
 import json
+import re
 
-from openai import OpenAI
-
-from app.config import settings
+from app.services import llm
 
 CLIP_PROMPT = """You are a viral YouTube Shorts editor. Given a transcript chunk, identify the single most clippable 20-60 second segment. Score it 1-10 on hook strength (first 3 seconds), emotional/controversial/insightful payload, and standalone coherence.
 Return JSON only: {"start": <sec>, "end": <sec>, "score": <1-10>, "reason": "<one sentence>"}.
@@ -41,13 +40,12 @@ def heat_peaks(heatmap: list[dict], n: int = 2, window: float = 30.0) -> list[tu
     return peaks
 
 
-def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 6,
+def find_highlights(transcript: dict, models: list[dict], chunk_sec: int = 180, max_clips: int = 6,
                     heatmap: list[dict] | None = None) -> list[dict]:
     """LLM clippability score blended with YouTube's 'most replayed' curve when we have it."""
     words = transcript.get("words", [])
     if not words:
         return []
-    client = OpenAI(api_key=settings.openai_api_key, base_url=settings.llm_base_url or None)
 
     chunks, current, chunk_start = [], [], words[0]["start"]
     for w in words:
@@ -58,29 +56,30 @@ def find_highlights(transcript: dict, chunk_sec: int = 180, max_clips: int = 6,
     if current:
         chunks.append(current)
 
-    candidates = []
+    candidates, failure = [], None
     for chunk in chunks:
         lo, hi = chunk[0]["start"], chunk[-1]["end"]
         try:
-            resp = client.chat.completions.create(
-                model=settings.llm_model,
-                messages=[{"role": "user", "content": CLIP_PROMPT + _render(chunk)}],
-                temperature=0.2, response_format={"type": "json_object"},
-            )
-            data = json.loads(resp.choices[0].message.content)
+            reply = llm.complete(models, "Reply with JSON only.", CLIP_PROMPT + _render(chunk))
+            data = json.loads(re.search(r"\{.*\}", reply, re.S).group())
             start = max(lo, min(float(data["start"]), hi - 5))
             end = min(hi, max(float(data["end"]), start + 5), start + 60)
-            llm = float(data.get("score", 0))
+            rating = float(data.get("score", 0))
             reason = data.get("reason", "")
             if heatmap:
                 heat = heat_between(heatmap, start, end)
-                score = round(0.6 * llm + 0.4 * heat * 10, 2)
+                score = round(0.6 * rating + 0.4 * heat * 10, 2)
                 reason += f" (replay intensity {heat:.0%})"
             else:
-                score = llm
+                score = rating
             candidates.append({"start_sec": start, "end_sec": end, "score": score, "reason": reason})
+        except llm.AIError as e:
+            failure = e
         except Exception:
             continue
+
+    if not candidates and failure:  # a bad or exhausted key must not look like "no segments found"
+        raise failure
 
     if heatmap:  # also surface the most-replayed windows the LLM pass didn't pick
         for s, e, heat in heat_peaks(heatmap):

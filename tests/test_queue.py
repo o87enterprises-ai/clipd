@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import settings
-from app.models import Base, Clip, Job, SourceVideo
+from app.models import AIKey, Base, Clip, Job, SourceVideo
 from app.services import auth, queue
 
 SECRET = "x" * 40
@@ -252,6 +252,7 @@ def test_analyze_endpoint_queues_and_marks_the_source(client, db):
     a = user(db, "a@x.co", "pro")
     src = SourceVideo(youtube_id="vid1", title="t", channel="c", channel_id="UC1", duration_sec=600)
     db.add(src)
+    db.add_all([AIKey(account_id=a.id, purpose=p, provider="groq", model="m") for p in ("llm", "speech")])
     db.commit()
     r = client.post(f"/sources/{src.id}/analyze", headers=bearer(a))
     assert r.json()["status"] == "queued" and db.get(SourceVideo, src.id).status == "queued"

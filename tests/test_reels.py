@@ -9,6 +9,9 @@ from app.services import agent, llm, overlays, reels
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
 
+SPEECH = {"provider": "groq", "model": "w", "key": "k", "base_url": ""}
+
+
 def make(path, *args):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args, str(path)], check=True)
     return str(path)
@@ -34,12 +37,12 @@ def test_render(tmp_path, monkeypatch, with_voice):
     monkeypatch.setattr(overlays, "render_overlays", lambda *a: (_ for _ in ()).throw(RuntimeError("off")))
     heard = []
     monkeypatch.setattr(reels, "transcribe",
-                        lambda p, d: heard.append(p) or {"words": [{"word": "hello", "start": 0.2, "end": 0.8}]})
+                        lambda p, d, c: heard.append(p) or {"words": [{"word": "hello", "start": 0.2, "end": 0.8}]})
     clip = make(tmp_path / "a.mp4", "-f", "lavfi", "-i", "testsrc=s=640x360:d=3", "-f", "lavfi",
                 "-i", "sine=d=3", "-shortest", "-pix_fmt", "yuv420p")
     still = make(tmp_path / "b.png", "-f", "lavfi", "-i", "color=c=red:s=300x300", "-frames:v", "1")
     voice = make(tmp_path / "v.wav", "-f", "lavfi", "-i", "sine=f=300:d=4") if with_voice else None
-    out = reels.render(str(tmp_path / "work"), [clip, still], voice=voice, reference=clip, title="Hi {there}")
+    out = reels.render(str(tmp_path / "work"), [clip, still], voice=voice, reference=clip, title="Hi {there}", speech=SPEECH)
     info = reels.probe(out)
     assert info["video"] and info["audio"]
     assert abs(info["duration"] - (4 if with_voice else 8)) < 0.4
@@ -47,9 +50,9 @@ def test_render(tmp_path, monkeypatch, with_voice):
 
 
 def test_voice_only_gets_a_plain_background(tmp_path, monkeypatch):
-    monkeypatch.setattr(reels, "transcribe", lambda p, d: {"words": []})
+    monkeypatch.setattr(reels, "transcribe", lambda p, d, c: {"words": []})
     voice = make(tmp_path / "v.wav", "-f", "lavfi", "-i", "sine=d=2")
-    assert reels.probe(reels.render(str(tmp_path / "w"), [], voice=voice))["video"]
+    assert reels.probe(reels.render(str(tmp_path / "w"), [], voice=voice, speech=SPEECH))["video"]
 
 
 def test_api_saves_renders_and_hides_reels_from_others(tmp_path, monkeypatch):
@@ -71,7 +74,7 @@ def test_api_saves_renders_and_hides_reels_from_others(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "clipd_mode", "hosted")
     monkeypatch.setattr(settings, "secret_key", "x" * 40)
     monkeypatch.setattr(settings, "media_root", str(tmp_path))
-    monkeypatch.setattr(reels, "transcribe", lambda p, d: {"words": []})
+    monkeypatch.setattr(reels, "transcribe", lambda p, d, c: {"words": []})
     db = session()
     a = auth.create_user(db, "a@x.co", "correct horse battery")
     b = auth.create_user(db, "b@x.co", "correct horse battery")
@@ -111,16 +114,16 @@ def test_plan_from_the_model_is_clamped():
 def test_render_follows_the_model_plan(tmp_path, monkeypatch):
     seen = {}
 
-    def fake(**kw):
-        seen.update(kw)
+    def fake(models, system, text, images=None):
+        seen.update(images=images)
         return '{"style": "snappy", "shots": [{"clip": 0, "start": 1, "length": 1.5}]}'
 
     monkeypatch.setattr(llm, "complete", fake)
-    monkeypatch.setattr(reels, "transcribe", lambda p, d: {"words": [], "text": ""})
+    monkeypatch.setattr(reels, "transcribe", lambda p, d, c: {"words": [], "text": ""})
     clip = make(tmp_path / "a.mp4", "-f", "lavfi", "-i", "testsrc=s=640x360:d=3", "-pix_fmt", "yuv420p")
     notes = []
     out = reels.render(str(tmp_path / "w"), [clip], reference=clip, notes=notes,
-                       model={"provider": "openai", "model": "m", "key": "k", "base_url": ""})
+                       models=[{"provider": "openai", "model": "m", "key": "k", "base_url": ""}])
     assert abs(reels.probe(out)["duration"] - 1.5) < 0.3 and notes == ["snappy"]
     assert len(seen["images"]) == 7  # six from the example, one from the clip
 
@@ -144,7 +147,7 @@ def test_llm_settings_api_never_returns_the_key(monkeypatch):
 
     import app.main as m
     from app.config import settings
-    from app.models import Base, LLMSettings
+    from app.models import AIKey, Base
     from app.services import auth
 
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -158,10 +161,13 @@ def test_llm_settings_api_never_returns_the_key(monkeypatch):
     a = auth.create_user(db, "a@x.co", "correct horse battery")
     h = {"Authorization": f"Bearer {auth.make_token(a.id)}"}
     client = TestClient(m.app)
-    r = client.put("/account/llm", headers=h, json={"provider": "openai", "model": "m", "api_key": "sk-test-123"})
-    assert r.status_code == 200 and "sk-test-123" not in r.text and r.json()["saved"]["has_key"]
-    row = session().get(LLMSettings, a.id)
+    r = client.put("/account/ai", headers=h, json={"purpose": "llm", "provider": "openai", "model": "m",
+                                                   "api_key": "sk-test-123"})
+    assert r.status_code == 200 and "sk-test-123" not in r.text and r.json()["saved"][0]["has_key"]
+    row = session().query(AIKey).filter_by(account_id=a.id).one()
     assert "sk-test-123" not in row.key_enc and llm.decrypt(row.key_enc) == "sk-test-123"
-    r = client.put("/account/llm", headers=h, json={"provider": "custom", "model": "m",
-                                                     "base_url": "https://8.8.8.8/v1"})
-    assert r.status_code == 200 and not r.json()["saved"]["has_key"]  # old key not carried to a new endpoint
+    custom = {"purpose": "llm", "provider": "custom", "model": "m", "base_url": "https://8.8.8.8/v1",
+              "api_key": "sk-custom-1"}
+    assert client.put("/account/ai", headers=h, json=custom).status_code == 200
+    r = client.put("/account/ai", headers=h, json={**custom, "base_url": "https://1.1.1.1/v1", "api_key": ""})
+    assert not r.json()["saved"][1]["has_key"]  # old key not carried to a new endpoint

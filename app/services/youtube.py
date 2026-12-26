@@ -20,9 +20,6 @@ def get_client(write: bool = False):
     raise MissingKeyError("No YouTube API key or OAuth token configured")
 
 
-get_youtube_client = lambda: get_client(write=True)  # noqa: E731  (used by upload)
-
-
 def _parse_iso8601(d: str) -> int:
     m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d)
     h, mnt, s = (int(x) if x else 0 for x in m.groups())

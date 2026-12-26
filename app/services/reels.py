@@ -112,9 +112,9 @@ def _frame(path: str, at: float, out: str) -> bytes | None:
         return None
 
 
-def direct(cfg: dict, tmp: str, media: list[dict], voice_words: dict | None, total: float | None,
+def direct(models: list[dict], speech: dict | None, tmp: str, media: list[dict], voice_words: dict | None, total: float | None,
            cut: float, reference: str | None, direction: str) -> dict:
-    """Ask the account's own model for an edit plan."""
+    """Ask the account's own models for an edit plan."""
     images = []
     if reference:
         dur = min(probe(reference)["duration"], MAX_SEC)
@@ -125,19 +125,21 @@ def direct(cfg: dict, tmp: str, media: list[dict], voice_words: dict | None, tot
     images = [i for i in images if i]
     said = []
     for m in media:  # without a voice track the model picks moments by what is said in them
-        heard = transcribe(m["path"], tmp)["words"] if voice_words is None and m["audio"] else []
+        heard = transcribe(m["path"], tmp, speech)["words"] if speech and voice_words is None and m["audio"] else []
         said.append(" ".join(f"[{w['start']:.1f}] {w['word'].strip()}" for w in heard))
     text = agent.brief(media, said, (voice_words or {}).get("text", ""), total if voice_words is not None else None,
                        cut, direction, bool(reference), len(images))
-    reply = llm.complete(**cfg, system=agent.SYSTEM, text=text, images=images)
+    reply = llm.complete(models, agent.SYSTEM, text, images)
     return agent.parse_plan(reply, media, total if voice_words is not None else MAX_SEC)
 
 
 def render(work_dir: str, clips: list[str], voice: str | None = None, script: str = "",
            reference: str | None = None, title: str = "", background: str = "#181818",
-           model: dict | None = None, direction: str = "", notes: list[str] | None = None) -> str:
-    """Build work_dir/reel.mp4 and return its path. `model` is the account's own LLM settings;
-    without it the edit is the plain fixed-pace one. Messages for the user are appended to `notes`."""
+           models: list[dict] | None = None, speech: dict | None = None, direction: str = "",
+           notes: list[str] | None = None) -> str:
+    """Build work_dir/reel.mp4 and return its path. `models` and `speech` are the account's own keys:
+    without models the edit is the plain fixed-pace one, without speech there are no captions.
+    Messages for the user are appended to `notes`."""
     notes = [] if notes is None else notes
     work_dir = os.path.abspath(work_dir)
     tmp = os.path.join(work_dir, "tmp")
@@ -160,9 +162,11 @@ def render(work_dir: str, clips: list[str], voice: str | None = None, script: st
             raise ValueError("Add at least one clip, a voice recording or a script.")
 
         cut = cut_length(reference) if reference else DEFAULT_CUT
-        voice_words = transcribe(voice, tmp) if voice else None
-        plan = direct(model, tmp, media, voice_words, total if voice else None, cut, reference,
-                      direction) if model and media else None
+        voice_words = transcribe(voice, tmp, speech) if voice and speech else None
+        if not models and (reference or direction):
+            notes.append("The AI editor was skipped: add a scoring key under Settings.")
+        plan = direct(models, speech, tmp, media, voice_words, total if voice else None, cut, reference,
+                      direction) if models and media else None
         if not media:
             shots = [(None, 0.0, total, 1.0)]
         else:
@@ -185,7 +189,10 @@ def render(work_dir: str, clips: list[str], voice: str | None = None, script: st
 
         words = voice_words
         if words is None:
-            words = transcribe(os.path.join(tmp, "cut.mov"), tmp) if any(m["audio"] for m in media) else {"words": []}
+            has_sound = voice or any(m["audio"] for m in media)
+            if has_sound and not speech:
+                notes.append("No captions: add a speech key under Settings.")
+            words = transcribe(os.path.join(tmp, "cut.mov"), tmp, speech) if has_sound and speech else {"words": []}
 
         title = title.replace("{", "").replace("}", "").replace("\n", " ")
         cards = list(plan["overlays"]) if plan else []

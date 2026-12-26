@@ -1,4 +1,4 @@
-"""Universal BYOK inference: one `complete()` for any provider, using the account's own key."""
+"""Strict BYOK inference: every model call uses the account's own keys. The server has none."""
 import base64
 import hashlib
 import ipaddress
@@ -7,8 +7,11 @@ import socket
 from urllib.parse import urlparse
 
 from cryptography.fernet import Fernet, InvalidToken
+from fastapi import HTTPException
 
 from app.config import settings
+from app.models import AIKey
+from app.services.ytdl import Friendly
 
 # None = the SDK's own default endpoint. Everything except anthropic speaks the OpenAI chat format.
 PROVIDERS = {
@@ -24,6 +27,40 @@ PROVIDERS = {
     "ollama": "http://localhost:11434/v1",  # self-host only
     "custom": "",
 }
+
+# Speech-to-text with word timestamps in the OpenAI format: provider -> model ("" = user's choice).
+SPEECH = {"groq": "whisper-large-v3-turbo", "openai": "whisper-1", "custom": ""}
+
+
+class AIError(Friendly):
+    """A provider problem the user can act on. Never contains a key."""
+
+
+def redact(err: object, key: str) -> str:
+    text = str(err)
+    return (text.replace(key, "***") if key else text)[:200]
+
+
+def load(db, account_id: str) -> tuple[list[dict], dict | None]:
+    """(scoring configs in fallback order, speech config or None), keys decrypted."""
+    models, speech = [], None
+    for row in db.query(AIKey).filter_by(account_id=account_id).order_by(AIKey.id):
+        cfg = {"provider": row.provider, "model": row.model, "base_url": row.base_url or "",
+               "key": decrypt(row.key_enc) if row.key_enc else ""}
+        if row.purpose == "speech":
+            speech = cfg
+        else:
+            models.append(cfg)
+    return models, speech
+
+
+def require(db, account_id: str):
+    """Refuse up front when an analysis couldn't run."""
+    have = {row.purpose for row in db.query(AIKey).filter_by(account_id=account_id)}
+    missing = [name for purpose, name in (("speech", "a speech key"), ("llm", "a scoring key")) if purpose not in have]
+    if missing:
+        raise HTTPException(409, {"code": "need_key", "message":
+            f"Add {' and '.join(missing)} under Settings first. Free options are linked there."})
 
 
 def _fernet() -> Fernet:
@@ -47,7 +84,7 @@ def decrypt(token: str) -> str:
     try:
         return _fernet().decrypt(token.encode()).decode()
     except InvalidToken:
-        raise ValueError("Your saved AI key can't be read any more. Enter it again in Settings.")
+        raise AIError("Your saved AI key can't be read any more. Enter it again in Settings.")
 
 
 def check_base_url(provider: str, base_url: str) -> str:
@@ -72,38 +109,48 @@ def check_base_url(provider: str, base_url: str) -> str:
     return base_url
 
 
-def complete(provider: str, model: str, key: str, base_url: str, system: str, text: str,
-             images: list[bytes] | None = None) -> str:
-    """One prompt (plus optional JPEG images) in, the model's text out. Retries without images
-    for models that can't see them."""
-    url = check_base_url(provider, base_url)
-    images = images or []
-    try:
-        return _call(provider, model, key, url, system, text, images)
-    except Exception as e:
-        if images and getattr(e, "status_code", None) in (400, 404, 422):
-            return _call(provider, model, key, url, system, text, [])
-        raise
+def complete(configs: list[dict], system: str, text: str, images: list[bytes] | None = None) -> str:
+    """One prompt (plus optional JPEG images) in, the model's text out. Tries each of the account's
+    providers in order, so a rate limit on one falls through to the next."""
+    errors = []
+    for i, cfg in enumerate(configs):
+        retries = 2 if i == len(configs) - 1 else 0  # only wait out a limit when nothing is left to try
+        try:
+            url = check_base_url(cfg["provider"], cfg["base_url"])
+            try:
+                return _call(cfg, url, system, text, images or [], retries)
+            except Exception as e:  # retry without images for models that can't see them
+                if images and getattr(e, "status_code", None) in (400, 404, 422):
+                    return _call(cfg, url, system, text, [], retries)
+                raise
+        except Exception as e:
+            errors.append(f"{cfg['provider']}: {redact(e, cfg['key'])}")
+    if not errors:
+        raise AIError("Add a scoring key under Settings.")
+    raise AIError("Your AI provider failed. " + "; ".join(errors))
 
 
-def _call(provider, model, key, url, system, text, images) -> str:
+def openai_client(key: str, url: str, retries: int = 2):
+    from openai import DefaultHttpxClient, OpenAI
+
+    return OpenAI(api_key=key or "none", base_url=url or None, timeout=180, max_retries=retries,
+                  http_client=DefaultHttpxClient(follow_redirects=False))
+
+
+def _call(cfg, url, system, text, images, retries) -> str:
     b64 = [base64.b64encode(i).decode() for i in images]
-    if provider == "anthropic":
+    if cfg["provider"] == "anthropic":
         import anthropic
 
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in b64]
-        msg = anthropic.Anthropic(api_key=key, timeout=180).messages.create(
-            model=model, max_tokens=8000, system=system,
-            messages=[{"role": "user", "content": content + [{"type": "text", "text": text}]}])
+        client = anthropic.Anthropic(api_key=cfg["key"], timeout=180, max_retries=retries)
+        msg = client.messages.create(model=cfg["model"], max_tokens=8000, system=system,
+                                     messages=[{"role": "user", "content": content + [{"type": "text", "text": text}]}])
         return "".join(b.text for b in msg.content if b.type == "text")
 
-    from openai import DefaultHttpxClient, OpenAI
-
-    client = OpenAI(api_key=key or "none", base_url=url or None, timeout=180,
-                    http_client=DefaultHttpxClient(follow_redirects=False))
     content = [{"type": "text", "text": text}] + [
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{d}"}} for d in b64]
-    r = client.chat.completions.create(model=model, messages=[
+    r = openai_client(cfg["key"], url, retries).chat.completions.create(model=cfg["model"], messages=[
         {"role": "system", "content": system},
         {"role": "user", "content": content if images else text}])
     return r.choices[0].message.content or ""

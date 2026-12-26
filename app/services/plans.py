@@ -4,15 +4,15 @@ from app.config import settings
 from app.models import Account, UsageEvent
 
 TRIAL_DAYS = 30  # every paid plan starts with a free month (applied at Stripe checkout)
-TRIAL_ANALYSES = 1  # the free month is a taste, not a free ride: transcription costs real money
+TRIAL_ANALYSES = 1  # the free month is a taste, not a free ride: analyses cost compute
 
 # Rolling windows. `price` is display-only: the real price lives in Stripe.
 # `searches_per_day` caps fresh YouTube lookups (a discover request makes up to 2: videos and
 # channels); cached results are free, so a typical day is about half this many new searches.
-# Queue/compute limits protect the free hosting tier and the OpenAI bill:
+# Queue/compute limits protect the free hosting tier:
 #   priority          queue rank (higher is served first)
 #   jobs_active       queued + running jobs per account at once
-#   analyses_month    video analyses per rolling 30 days (each one pays for Whisper)
+#   analyses_month    video analyses per rolling 30 days (download and compute cost)
 #   max_source_min    longest source video that can be analyzed
 #   compute_s_month   wall-clock seconds of server time per calendar month
 PLANS = {

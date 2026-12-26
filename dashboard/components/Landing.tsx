@@ -70,6 +70,7 @@ export function Plans() {
 
 const FAQ = [
   ["Do I need a YouTube API key?", "Not on the hosted plans. Self-hosting is free: bring your own YouTube Data API key."],
+  ["Do I need an AI key?", "Yes, to analyze videos and use the AI editor. Free options from Groq, Google, OpenRouter and NVIDIA are linked in Settings."],
   ["How does creator credit work?", "Every Short gets the source channel and link added to its description automatically."],
   ["Can I cancel the free trial?", "Yes, anytime from Settings & billing before the 30 days end."],
   ["Who owns the clips?", "Attribution is not a license. Only reuse videos you have the rights to."],

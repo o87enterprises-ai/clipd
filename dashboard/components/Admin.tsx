@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 type Metrics = {
   generated_at: string; accounts: number;
   by_plan: Record<string, { accounts: number; paying: number; trialing: number; comped: number }>;
-  income: { mrr_gross: number; stripe_fees_est: number; mrr_net: number; pending_after_trials: number; openai_cost_month: number; left_after_openai: number };
+  income: { mrr_gross: number; stripe_fees_est: number; mrr_net: number; pending_after_trials: number; };
   compute: { used_seconds: number; budget_seconds: number; reserved_seconds: number; queued: number; running: number;
     queued_by_tier: Record<string, number>; jobs_this_month: number; failed_this_month: number; top_accounts: { email: string | null; seconds: number }[] };
   youtube: { units_24h: number; budget: number; searches_24h: number };
@@ -57,11 +57,10 @@ export function Admin() {
         <table className="tbl"><tbody>
           <tr><td>Monthly recurring (paying subscribers)</td><td>{usd(i.mrr_gross)}</td></tr>
           <tr><td>Stripe fees (2.9% + $0.30 each)</td><td>−{usd(i.stripe_fees_est)}</td></tr>
-          <tr><td>OpenAI transcription this month</td><td>−{usd(i.openai_cost_month)}</td></tr>
-          <tr><td><b>Left to run the project</b></td><td><b>{usd(i.left_after_openai)}</b></td></tr>
+          <tr><td><b>Left after fees</b></td><td><b>{usd(i.mrr_net)}</b></td></tr>
           <tr><td className="meta">Coming after free trials end</td><td className="meta">+{usd(i.pending_after_trials)}</td></tr>
         </tbody></table>
-        <p className="meta">Hosting is $0 inside the free tiers. Keep a small reserve for the YouTube API audit, domain and the OpenAI bill.</p>
+        <p className="meta">Hosting is $0 inside the free tiers. Keep a small reserve for the YouTube API audit and domain. AI is billed to each user's own key.</p>
       </div>
 
       <h3>Accounts ({m.accounts})</h3>

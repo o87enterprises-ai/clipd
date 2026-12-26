@@ -1,13 +1,15 @@
 import os
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from app.config import settings
 from app.db import SessionLocal
-from app.models import Clip
+from app.models import Account, Clip, UsageEvent
+from app.services.auth import current_account
 from app.services.credits import build_credits, needs_copyright_ack
-from app.services.upload import upload_short
+from app.services.upload import upload_for
 
 router = APIRouter(prefix="/publish", tags=["publishing"])
 
@@ -44,12 +46,16 @@ def credits(clip_id: str):
 
 
 @router.post("/approve")
-def approve_and_upload(req: ApproveRequest):
+def approve_and_upload(req: ApproveRequest, acct: Account = Depends(current_account)):
     if req.privacy not in ("private", "unlisted", "public"):
         raise HTTPException(422, "invalid privacy")
     db = SessionLocal()
     try:
         clip = _clip(db, req.clip_id)
+        # hosted: whoever generated a Short owns it (recorded as their usage)
+        if settings.clipd_mode == "hosted" and not db.query(UsageEvent).filter_by(
+                clip_id=str(clip.id), account_id=acct.id).first():
+            raise HTTPException(404, "Clip not found")
         if clip.status != "generated":
             raise HTTPException(400, f"Clip status is {clip.status}; generate it first")
         if not clip.file_path or not os.path.exists(clip.file_path):
@@ -59,11 +65,8 @@ def approve_and_upload(req: ApproveRequest):
                                       "message": "Acknowledge the music copyright risk to continue."})
 
         description = f"{req.description}\n\n{build_credits(clip)}\n#Shorts".strip()
-        try:
-            short_id = upload_short(clip.file_path, req.title, description, req.tags,
-                                    req.privacy, req.publish_at)
-        except Exception as e:
-            raise HTTPException(500, f"Upload failed: {e}")
+        short_id = upload_for(db, acct.id, clip.file_path, req.title, description, req.tags,
+                              req.privacy, req.publish_at)
 
         clip.youtube_short_id, clip.status = short_id, "uploaded"
         clip.title, clip.description, clip.tags = req.title, description, req.tags
