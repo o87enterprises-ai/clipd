@@ -47,14 +47,16 @@ def page(overlays: list[dict], accent: str) -> str:
 
 def render_overlays(work_dir: str, overlays: list[dict], accent: str) -> str:
     """Render a transparent .mov to lay over the video. Raises RuntimeError when HyperFrames can't run."""
-    npx = shutil.which("npx")
-    if not npx:
+    # installed in the server image; npx fetches it on self-hosted machines
+    installed, npx = shutil.which("hyperframes"), shutil.which("npx")
+    if not installed and not npx:
         raise RuntimeError("Node.js is not installed on this server")
+    command = [installed] if installed else [npx, "--yes", HYPERFRAMES]
     project = os.path.join(work_dir, "hf")
     os.makedirs(project, exist_ok=True)
     with open(os.path.join(project, "index.html"), "w", encoding="utf-8") as f:
         f.write(page(overlays, accent))
-    proc = subprocess.run([npx, "--yes", HYPERFRAMES, "render", "--format", "mov", "--output", "overlay.mov"],
+    proc = subprocess.run([*command, "render", "--format", "mov", "--output", "overlay.mov"],
                           cwd=project, capture_output=True, text=True, errors="replace", timeout=600)
     out = os.path.join(project, "overlay.mov")
     if proc.returncode != 0 or not os.path.exists(out):
