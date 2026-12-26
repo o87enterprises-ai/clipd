@@ -70,7 +70,7 @@ $have = gcloud scheduler jobs list --location $Region --filter="name~/clipd-tick
 $verb = if ($have) { "update" } else { "create" }
 $hdr = if ($have) { "--update-headers" } else { "--headers" }
 gcloud scheduler jobs $verb http clipd-tick --location $Region --schedule "* * * * *" --uri "$url/internal/tick" `
-  --http-method POST $hdr "x-cron-secret=$cron" --attempt-deadline 15m
+  --http-method POST $hdr "x-cron-secret=$cron" --attempt-deadline 15m --format=none   # the default output prints the secret header
 
 Write-Host "`nAPI: $url"
 Write-Host "Stripe webhook URL: $url/billing/webhook"
